@@ -1,4 +1,5 @@
 <stack class="root" onswipe="onSwipe" ontouchstart="onTouchStart" ontouchend="onTouchEnd">
+    <stack class="stage" if="{{ready}}">
     <stack class="view">
         <text class="nav-title">{{catName}}</text>
 
@@ -66,5 +67,6 @@
         </stack>
 
         <text class="cat-foot">点按选择栏目 · 左右滑动切换</text>
+    </stack>
     </stack>
 </stack>

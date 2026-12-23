@@ -167,6 +167,38 @@ function createEnv() {
       }
     }
   };
+  env.device = {
+    shape: 'rect',
+    w: 408,
+    h: 480,
+    api: 20,
+    model: 'FIT 5 Pro',
+    auto: true,
+    pending: null,
+    getInfo: function (opts) {
+      if (env.device.auto) {
+        if (typeof opts.success === 'function') {
+          opts.success({
+            screenShape: env.device.shape,
+            windowWidth: env.device.w,
+            windowHeight: env.device.h,
+            apiVersion: env.device.api,
+            model: env.device.model
+          });
+        }
+      } else {
+        env.device.pending = opts;
+      }
+    }
+  };
+  env.setShape = function (shape, w, h, model) {
+    env.device.shape = shape;
+    env.device.w = w;
+    env.device.h = h;
+    env.device.model = model || (shape === 'circle' ? 'GT 5 Pro' : 'FIT 5 Pro');
+    env.loadCommon('layout.js')._reset();
+  };
+  delete global.__nsLayoutProfile;
   env.modules = {};
   env.require = function (spec) {
     if (spec === '@system.fetch') {
@@ -180,6 +212,9 @@ function createEnv() {
     }
     if (spec === '@system.brightness') {
       return env.brightness;
+    }
+    if (spec === '@system.device') {
+      return env.device;
     }
     if (spec.charAt(0) === '.') {
       return env.loadCommon(spec.split('/').pop());
@@ -239,6 +274,7 @@ function transform(code) {
 }
 
 function freshState(state) {
+  delete global.__nsLayoutProfile;
   if (state === undefined) {
     delete global.__nsState;
   } else {
@@ -276,17 +312,16 @@ section('项目配置与元数据');
 const config = JSON.parse(read(path.join(ROOT, 'entry/src/main/config.json')));
 eq('bundleName', config.app.bundleName, 'com.liteharmony.news');
 eq('vendor', config.app.vendor, 'liteharmony');
-eq('version.name', config.app.version.name, '1.0.1');
-eq('version.code', config.app.version.code, 1001);
-eq('apiVersion.compatible', config.app.apiVersion.compatible, 60100023);
-eq('apiVersion.target', config.app.apiVersion.target, 60100023);
+eq('version.name', config.app.version.name, '1.0.2');
+eq('version.code', config.app.version.code, 1002);
+eq('apiVersion.compatible', config.app.apiVersion.compatible, 40000010);
+eq('apiVersion.target', config.app.apiVersion.target, 40000010);
 ok('deviceType 仅 liteWearable', Array.isArray(config.module.deviceType) && config.module.deviceType.length === 1 && config.module.deviceType[0] === 'liteWearable');
-ok('distroFilter.screenShape 仅 rect', JSON.stringify(config.module.distroFilter.screenShape.value) === '["rect"]');
-ok('distroFilter.screenWindow 仅 408*480', JSON.stringify(config.module.distroFilter.screenWindow.value) === '["408*480"]');
-eq('pages 数量', config.module.js[0].pages.length, 3);
-eq('pages[0]', config.module.js[0].pages[0], 'pages/index/index');
-eq('pages[1]', config.module.js[0].pages[1], 'pages/detail/detail');
-eq('pages[2]', config.module.js[0].pages[2], 'pages/about/about');
+ok('distroFilter.screenShape 含 rect 与 circle', JSON.stringify(config.module.distroFilter.screenShape.value) === '["rect","circle"]');
+ok('distroFilter.screenWindow 含 408*480 与 466*466', JSON.stringify(config.module.distroFilter.screenWindow.value) === '["408*480","466*466"]');
+eq('pages 数量', config.module.js[0].pages.length, 6);
+eq('pages[0] 入口为 FIT 首页', config.module.js[0].pages[0], 'pages/index/index');
+ok('pages 含 FIT 与圆屏各 3 页', ['pages/index/index', 'pages/index_r/index_r', 'pages/detail/detail', 'pages/detail_r/detail_r', 'pages/about/about', 'pages/about_r/about_r'].every(function (p) { return config.module.js[0].pages.indexOf(p) >= 0; }));
 ok('声明 INTERNET 权限', config.module.reqPermissions.some(function (p) { return p.name === 'ohos.permission.INTERNET'; }));
 
 const appStrings = JSON.parse(read(path.join(ROOT, 'AppScope/res/element/string.json'))).string;
@@ -303,7 +338,7 @@ for (const cname of ['start_window_background', 'page_bg', 'page_fg']) {
 }
 const appJson5 = read(path.join(ROOT, 'AppScope/app.json5'));
 ok('app.json5 含新包名', appJson5.indexOf('com.liteharmony.news') >= 0);
-ok('app.json5 含 1.0.1/1001', appJson5.indexOf('1.0.1') >= 0 && appJson5.indexOf('1001') >= 0);
+ok('app.json5 含 1.0.2/1002', appJson5.indexOf('1.0.2') >= 0 && appJson5.indexOf('1002') >= 0);
 
 // ================================================================== 静态界面
 section('Skill 界面静态约束');
@@ -321,6 +356,7 @@ for (const name of pageNames) {
   const rootBlock = cssBlock(css, 'root');
   ok(name + ' .root 408x480', px(cssProp(rootBlock, 'width')) === 408 && px(cssProp(rootBlock, 'height')) === 480);
   ok(name + ' .view 408x480', px(cssProp(cssBlock(css, 'view'), 'width')) === 408 && px(cssProp(cssBlock(css, 'view'), 'height')) === 480);
+  ok(name + ' 首帧 ready 门控', /<stack class="stage" if="\{\{ready\}\}">/.test(hmls[name]));
   const fontSizes = [];
   css.replace(/font-size:\s*(\d+)px/g, function (m, n) { fontSizes.push(parseInt(n, 10)); return m; });
   ok(name + ' 字号全部 ≥22px', fontSizes.length >= 6 && fontSizes.every(function (n) { return n >= 22; }), JSON.stringify(fontSizes));
@@ -424,7 +460,103 @@ for (const name of pageNames) {
   ok('about 底部声明水平居中', ['line-version', 'line-author'].every(function (c) { return cssProp(cssBlock(css, c), 'text-align') === 'center'; }) && cssProp(declBase, 'text-align') === 'center');
   ok('about HML 文案完整', hmls.about.indexOf('中国新闻网 RSS') >= 0 && hmls.about.indexOf('知乎日报 API') >= 0 && hmls.about.indexOf('作者：豚鼠') >= 0 && hmls.about.indexOf('内容版权归原作者及来源所有') >= 0 && hmls.about.indexOf('仅供个人阅读，不构成任何建议') >= 0);
   ok('about HML 绑定版本与开关', /\{\{versionText\}\}/.test(hmls.about) && /onclick="onKeepOn"/.test(hmls.about) && /onclick="onKeepOff"/.test(hmls.about) && /onclick="onBack"/.test(hmls.about));
-  ok('about JS 版本号 1.0.1 (1001)', read(path.join(JSDIR, 'pages/about/about.js')).indexOf('轻鸿新闻 v1.0.1 (1001)') >= 0);
+  ok('about JS 版本号 1.0.2 (1002)', read(path.join(JSDIR, 'pages/about/about.js')).indexOf('轻鸿新闻 v1.0.2 (1002)') >= 0);
+  ok('about_r JS 版本号 1.0.2 (1002)', read(path.join(JSDIR, 'pages/about_r/about_r.js')).indexOf('轻鸿新闻 v1.0.2 (1002)') >= 0);
+}
+
+// ================================================================== 圆屏静态界面（GT 466×466）
+section('圆屏界面静态约束（466×466）');
+const roundPageNames = ['index_r', 'detail_r', 'about_r'];
+const roundHmls = {};
+const roundCsss = {};
+for (const name of roundPageNames) {
+  const base = path.join(JSDIR, 'pages', name, name);
+  for (const ext of ['.hml', '.css', '.js']) {
+    ok(name + ext + ' 存在且非空', fs.existsSync(base + ext) && fs.statSync(base + ext).size > 100);
+  }
+  roundHmls[name] = read(base + '.hml');
+  roundCsss[name] = read(base + '.css');
+  const css = roundCsss[name];
+  const rootBlock = cssBlock(css, 'root');
+  ok(name + ' .root 466x466', px(cssProp(rootBlock, 'width')) === 466 && px(cssProp(rootBlock, 'height')) === 466);
+  ok(name + ' .view 466x466', px(cssProp(cssBlock(css, 'view'), 'width')) === 466 && px(cssProp(cssBlock(css, 'view'), 'height')) === 466);
+  ok(name + ' 首帧 ready 门控', /<stack class="stage" if="\{\{ready\}\}">/.test(roundHmls[name]));
+  const fontSizes = [];
+  css.replace(/font-size:\s*(\d+)px/g, function (m, n) { fontSizes.push(parseInt(n, 10)); return m; });
+  ok(name + ' 圆屏字号 ≥16px', fontSizes.length >= 5 && fontSizes.every(function (n) { return n >= 16; }), JSON.stringify(fontSizes));
+  ok(name + ' 无粗体', css.indexOf('font-weight') < 0);
+  ok(name + ' 无 flex 居中', css.indexOf('display: flex') < 0 && css.indexOf('justify-content') < 0 && css.indexOf('align-items') < 0);
+  ok(name + ' 根节点绑定左/右滑手势', /onswipe="onSwipe"/.test(roundHmls[name]) && /ontouchstart="onTouchStart"/.test(roundHmls[name]) && /ontouchend="onTouchEnd"/.test(roundHmls[name]));
+  ok(name + ' 无 div/text 点击控件', !/<div[^>]*onclick/.test(roundHmls[name]) && !/<text[^>]*onclick/.test(roundHmls[name]));
+  ok(name + ' 无 input/粗体', roundHmls[name].indexOf('<input') < 0 && roundHmls[name].indexOf('font-weight') < 0);
+}
+{
+  const css = roundCsss.index_r;
+  const title = cssBlock(css, 'nav-title');
+  eq('index_r 标题字号 32px/44px', cssProp(title, 'font-size') + '/' + cssProp(title, 'line-height'), '32px/44px');
+  eq('index_r 标题顶部 58', cssProp(title, 'top'), '58px');
+  ok('index_r 标题水平居中于 233', cssProp(title, 'text-align') === 'center' && px(cssProp(title, 'left')) + px(cssProp(title, 'width')) / 2 === 233);
+  const corner = cssBlock(css, 'corner');
+  eq('index_r 角落触控 68x68 上距 48', px(cssProp(corner, 'width')) + 'x' + px(cssProp(corner, 'height')) + '@' + cssProp(corner, 'top'), '68x68@48px');
+  eq('index_r 左钮 x=96', cssProp(cssBlock(css, 'corner-left'), 'left'), '96px');
+  eq('index_r 右钮 x=302', cssProp(cssBlock(css, 'corner-right'), 'left'), '302px');
+  const disc = cssBlock(css, 'corner-disc');
+  eq('index_r 圆钮视觉 58x58 r29', px(cssProp(disc, 'width')) + 'x' + px(cssProp(disc, 'height')) + '/' + cssProp(disc, 'border-radius'), '58x58/29px');
+  eq('index_r 圆钮图标 34x34@12,12', cssProp(cssBlock(css, 'corner-icon'), 'width') + 'x' + cssProp(cssBlock(css, 'corner-icon'), 'height') + '@' + cssProp(cssBlock(css, 'corner-icon'), 'left') + ',' + cssProp(cssBlock(css, 'corner-icon'), 'top'), '34pxx34px@12px,12px');
+  const list = cssBlock(css, 'news-list');
+  eq('index_r 列表圆内列 (63,116,340)', cssProp(list, 'left') + ',' + cssProp(list, 'top') + ',' + cssProp(list, 'width'), '63px,116px,340px');
+  eq('index_r 列表高度 240（避开顶部圆钮）', cssProp(list, 'height'), '240px');
+  const card = cssBlock(css, 'news-card');
+  eq('index_r 卡片 340x100 r20', cssProp(card, 'width') + 'x' + cssProp(card, 'height') + '/' + cssProp(card, 'border-radius'), '340pxx100px/20px');
+  eq('index_r 卡片标题 24px/29px', cssProp(cssBlock(css, 'news-title'), 'font-size') + '/' + cssProp(cssBlock(css, 'news-title'), 'line-height'), '24px/29px');
+  eq('index_r 卡片标题宽度 304', cssProp(cssBlock(css, 'news-title'), 'width'), '304px');
+  eq('index_r 来源/时间字号 20px', cssProp(cssBlock(css, 'news-source'), 'font-size') + '/' + cssProp(cssBlock(css, 'news-time'), 'font-size'), '20px/20px');
+  eq('index_r 渐隐带 466x32@324', cssProp(cssBlock(css, 'shader'), 'width') + 'x' + cssProp(cssBlock(css, 'shader'), 'height') + '@' + cssProp(cssBlock(css, 'shader'), 'top'), '466pxx32px@324px');
+  eq('index_r 重试按钮 260x68 r34', px(cssProp(cssBlock(css, 'retry-btn'), 'width')) + 'x' + px(cssProp(cssBlock(css, 'retry-btn'), 'height')) + '/' + cssProp(cssBlock(css, 'retry-btn'), 'border-radius'), '260x68/34px');
+  eq('index_r 重试文字垂直居中', (68 - px(cssProp(cssBlock(css, 'retry-text'), 'line-height'))) / 2, px(cssProp(cssBlock(css, 'retry-text'), 'top')));
+  eq('index_r 栏目格 100x80 r22', px(cssProp(cssBlock(css, 'cat-cell'), 'width')) + 'x' + px(cssProp(cssBlock(css, 'cat-cell'), 'height')) + '/' + cssProp(cssBlock(css, 'cat-cell'), 'border-radius'), '100x80/22px');
+  eq('index_r 栏目文字垂直居中', (80 - px(cssProp(cssBlock(css, 'cat-cell-text'), 'line-height'))) / 2, px(cssProp(cssBlock(css, 'cat-cell-text'), 'top')));
+  ok('index_r 栏目文字居中与底注水平居中 233', cssProp(cssBlock(css, 'cat-cell-text'), 'text-align') === 'center' && px(cssProp(cssBlock(css, 'cat-cell-text'), 'left')) + px(cssProp(cssBlock(css, 'cat-cell-text'), 'width')) / 2 === 50 && px(cssProp(cssBlock(css, 'cat-foot'), 'left')) + px(cssProp(cssBlock(css, 'cat-foot'), 'width')) / 2 === 233);
+  ok('index_r toast 文字垂直居中', Math.floor((44 - px(cssProp(cssBlock(css, 'toast-text'), 'line-height'))) / 2) === px(cssProp(cssBlock(css, 'toast-text'), 'top')));
+  ok('index_r HML 列表/状态/栏目事件完整', /ref="homeList"/.test(roundHmls.index_r) && /onclick="onOpen\(index\)"/.test(roundHmls.index_r) && /onclick="onPickCat\(index\)"/.test(roundHmls.index_r) && /onclick="onAbout"/.test(roundHmls.index_r) && /onclick="onRefresh"/.test(roundHmls.index_r) && /onclick="onRetry"/.test(roundHmls.index_r) && /onclick="onCloseCats"/.test(roundHmls.index_r));
+}
+{
+  const css = roundCsss.detail_r;
+  const navHot = cssBlock(css, 'nav-hot');
+  eq('detail_r 返回触控 68x68@96,48', px(cssProp(navHot, 'width')) + 'x' + px(cssProp(navHot, 'height')) + '@' + cssProp(navHot, 'left') + ',' + cssProp(navHot, 'top'), '68x68@96px,48px');
+  eq('detail_r 返回圆钮视觉 58x58 r29', px(cssProp(cssBlock(css, 'nav-disc'), 'width')) + 'x' + px(cssProp(cssBlock(css, 'nav-disc'), 'height')) + '/' + cssProp(cssBlock(css, 'nav-disc'), 'border-radius'), '58x58/29px');
+  eq('detail_r 返回图标 34x34@12,12', cssProp(cssBlock(css, 'nav-icon'), 'width') + 'x' + cssProp(cssBlock(css, 'nav-icon'), 'height') + '@' + cssProp(cssBlock(css, 'nav-icon'), 'left') + ',' + cssProp(cssBlock(css, 'nav-icon'), 'top'), '34pxx34px@12px,12px');
+  ok('detail_r 标题水平居中于 233', px(cssProp(cssBlock(css, 'nav-title'), 'left')) + px(cssProp(cssBlock(css, 'nav-title'), 'width')) / 2 === 233);
+  const list = cssBlock(css, 'article-list');
+  eq('detail_r 文章列圆内 (83,128,300)', cssProp(list, 'left') + ',' + cssProp(list, 'top') + ',' + cssProp(list, 'width'), '83px,128px,300px');
+  eq('detail_r 列表高 280（避开顶部返回钮）', cssProp(list, 'height'), '280px');
+  eq('detail_r 正文 26px/38px 宽 300', cssProp(cssBlock(css, 'para-text'), 'font-size') + '/' + cssProp(cssBlock(css, 'para-text'), 'line-height') + '/' + cssProp(cssBlock(css, 'para-text'), 'width'), '26px/38px/300px');
+  eq('detail_r 标题 30px/40px 宽 300', cssProp(cssBlock(css, 'article-title'), 'font-size') + '/' + cssProp(cssBlock(css, 'article-title'), 'line-height') + '/' + cssProp(cssBlock(css, 'article-title'), 'width'), '30px/40px/300px');
+  eq('detail_r 摘要 24px/34px 宽 268', cssProp(cssBlock(css, 'summary-text'), 'font-size') + '/' + cssProp(cssBlock(css, 'summary-text'), 'line-height') + '/' + cssProp(cssBlock(css, 'summary-text'), 'width'), '24px/34px/268px');
+  eq('detail_r 重试按钮 240x64 r32', px(cssProp(cssBlock(css, 'retry-btn'), 'width')) + 'x' + px(cssProp(cssBlock(css, 'retry-btn'), 'height')) + '/' + cssProp(cssBlock(css, 'retry-btn'), 'border-radius'), '240x64/32px');
+  eq('detail_r 重试文字垂直居中', (64 - px(cssProp(cssBlock(css, 'retry-text'), 'line-height'))) / 2, px(cssProp(cssBlock(css, 'retry-text'), 'top')));
+  eq('detail_r 失效按钮 260x68', px(cssProp(cssBlock(css, 'missing-btn'), 'width')) + 'x' + px(cssProp(cssBlock(css, 'missing-btn'), 'height')), '260x68');
+  eq('detail_r 失效按钮文字垂直居中', (68 - px(cssProp(cssBlock(css, 'missing-btn-text'), 'line-height'))) / 2, px(cssProp(cssBlock(css, 'missing-btn-text'), 'top')));
+  eq('detail_r 底部渐隐 466x32@376', cssProp(cssBlock(css, 'shader'), 'width') + 'x' + cssProp(cssBlock(css, 'shader'), 'height') + '@' + cssProp(cssBlock(css, 'shader'), 'top'), '466pxx32px@376px');
+  ok('detail_r HML 动态行高与分支块完整', /for="\{\{\(index, item\) in blocks\}\}"/.test(roundHmls.detail_r) && /ref="detailList"/.test(roundHmls.detail_r) && ['head', 'sum', 'load', 'error', 'retry', 'para', 'foot', 'tail'].every(function (k) { return roundHmls.detail_r.indexOf("item.kind === '" + k + "'") >= 0; }));
+  ok('detail_r HML 头标题 top=33 与返回/重试事件', /style="top: 33px; height: \{\{titleH\}\}px;"/.test(roundHmls.detail_r) && /onclick="onBack"/.test(roundHmls.detail_r) && /onclick="onRetry"/.test(roundHmls.detail_r));
+  ok('detail_r 底部渐隐仅在正文完成后出现（不遮错误重试钮）', /<image class="shader" src="\/common\/shader.png" if="\{\{done\}\}"><\/image>/.test(roundHmls.detail_r));
+}
+{
+  const css = roundCsss.about_r;
+  const seg = cssBlock(css, 'seg-btn');
+  eq('about_r 开关胶囊 78x52 r26@104', px(cssProp(seg, 'width')) + 'x' + px(cssProp(seg, 'height')) + '/' + cssProp(seg, 'border-radius') + '@' + cssProp(seg, 'top'), '78x52/26px@104px');
+  eq('about_r 开/关按钮 x=222/308', cssProp(cssBlock(css, 'seg-on'), 'left') + '/' + cssProp(cssBlock(css, 'seg-off'), 'left'), '222px/308px');
+  eq('about_r 开关文字垂直居中', (52 - px(cssProp(cssBlock(css, 'seg-text'), 'line-height'))) / 2, px(cssProp(cssBlock(css, 'seg-text'), 'top')));
+  eq('about_r 开关文字水平居中', cssProp(cssBlock(css, 'seg-text'), 'text-align'), 'center');
+  eq('about_r 来源卡 300x112 r20@83,176', px(cssProp(cssBlock(css, 'source-card'), 'width')) + 'x' + px(cssProp(cssBlock(css, 'source-card'), 'height')) + '/' + cssProp(cssBlock(css, 'source-card'), 'border-radius') + '@' + cssProp(cssBlock(css, 'source-card'), 'left') + ',' + cssProp(cssBlock(css, 'source-card'), 'top'), '300x112/20px@83px,176px');
+  const declBase = cssBlock(css, 'line-decl');
+  const tops = ['version-line', 'author-line', 'line-decl-1', 'line-decl-2'].map(function (c) { return px(cssProp(cssBlock(css, c), 'top')); });
+  const ends = [tops[0] + 22, tops[1] + 22, tops[2] + 20, tops[3] + 20];
+  ok('about_r 底部文字 ≤388 底部避圆', ends.every(function (v) { return v <= 388; }), JSON.stringify(ends));
+  ok('about_r 底部文字不重叠', ends[0] <= tops[1] && ends[1] <= tops[2] && ends[2] <= tops[3], JSON.stringify(tops));
+  ok('about_r 底部文字水平居中 233', ['version-line', 'author-line'].every(function (c) { return px(cssProp(cssBlock(css, c), 'left')) + px(cssProp(cssBlock(css, c), 'width')) / 2 === 233; }) && px(cssProp(declBase, 'left')) + px(cssProp(declBase, 'width')) / 2 === 233 && cssProp(declBase, 'text-align') === 'center');
+  ok('about_r HML 文案与事件完整', roundHmls.about_r.indexOf('中国新闻网 RSS') >= 0 && roundHmls.about_r.indexOf('知乎日报 API') >= 0 && roundHmls.about_r.indexOf('作者：豚鼠') >= 0 && /onclick="onKeepOn"/.test(roundHmls.about_r) && /onclick="onKeepOff"/.test(roundHmls.about_r) && /onclick="onBack"/.test(roundHmls.about_r) && /\{\{versionText\}\}/.test(roundHmls.about_r));
 }
 
 // 图标与 PNG 尺寸
@@ -455,7 +587,7 @@ for (const item of iconChecks) {
 
 // 依赖解析与 Lite 兼容
 {
-  const allowedSys = ['@system.fetch', '@system.storage', '@system.router', '@system.brightness'];
+  const allowedSys = ['@system.fetch', '@system.storage', '@system.router', '@system.brightness', '@system.device'];
   const jsFiles = [];
   (function walk(dir) {
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -925,6 +1057,40 @@ section('网络封装 net');
   eq('net fetch 同步异常 -> exception', fail, 'exception');
 }
 
+section('屏幕形态 Layout（FIT 408×480 / GT 466×466）');
+{
+  const env = createEnv();
+  const Layout = env.loadCommon('layout.js');
+  let got = null;
+  Layout.init(function (p) { got = p; });
+  ok('Layout FIT 判定 408×480', got && got.round === false && got.shape === 'rect' && got.w === 408 && got.h === 480 && Layout.isRound() === false);
+  ok('Layout classify circle', Layout.classify({ screenShape: 'circle', windowWidth: 466, windowHeight: 466 }).round === true);
+  ok('Layout classify rect 方屏', Layout.classify({ screenShape: 'rect', windowWidth: 408, windowHeight: 480 }).round === false);
+  ok('Layout classify 1:1 优先判圆屏', Layout.classify({ screenShape: 'rect', windowWidth: 466, windowHeight: 466 }).round === true);
+  ok('Layout classify 尺寸矩形忽略 circle', Layout.classify({ screenShape: 'circle', windowWidth: 408, windowHeight: 480 }).round === false);
+  ok('Layout classify 型号 GT 兜底', Layout.classify({ screenShape: '', model: 'HUAWEI WATCH GT 5' }).round === true);
+  ok('Layout classify 型号 FIT 兜底', Layout.classify({ model: 'HUAWEI WATCH FIT 5 Pro' }).round === false);
+  ok('Layout classify 空信息 FIT 兜底', Layout.classify(null).round === false);
+  eq('Layout classify 解析 apiVersion 20', Layout.classify({ windowWidth: 408, windowHeight: 480, apiVersion: 20 }).apiVersion, 20);
+  let roundGot = null;
+  env.setShape('circle', 466, 466, 'GT 5 Pro');
+  Layout.init(function (p) { roundGot = p; });
+  ok('Layout 圆屏判定 466×466', roundGot && roundGot.round === true && roundGot.shape === 'circle' && roundGot.w === 466 && roundGot.h === 466 && Layout.isRound() === true);
+  // 超时 600ms 兜底 FIT，且只回调一次
+  env.setShape('rect', 408, 480);
+  Layout._reset();
+  env.device.auto = false;
+  let called = 0;
+  let timeoutGot = null;
+  Layout.init(function (p) { called += 1; timeoutGot = p; });
+  eq('Layout 等待设备信息不回调', called, 0);
+  env.advance(599);
+  eq('Layout 599ms 仍等待', called, 0);
+  env.advance(1);
+  ok('Layout 600ms 超时 FIT 兜底', called === 1 && timeoutGot && timeoutGot.round === false);
+  env.device.pending.success({ screenShape: 'circle', windowWidth: 466, windowHeight: 466 });
+  eq('Layout 超时后迟到信息不重复回调', called, 1);
+}
 section('手势与导航 swipe/nav/crown');
 {
   const env = createEnv();
@@ -952,6 +1118,16 @@ section('手势与导航 swipe/nav/crown');
   eq('Nav 映射首页', Nav.target('home'), 'pages/index/index');
   eq('Nav 映射详情', Nav.target('detail'), 'pages/detail/detail');
   eq('Nav 映射关于', Nav.target('about'), 'pages/about/about');
+  env.setShape('circle', 466, 466, 'GT 5 Pro');
+  env.loadCommon('layout.js').init(function () {});
+  eq('Nav 圆屏映射首页', Nav.target('home'), 'pages/index_r/index_r');
+  eq('Nav 圆屏映射详情', Nav.target('detail'), 'pages/detail_r/detail_r');
+  eq('Nav 圆屏映射关于', Nav.target('about'), 'pages/about_r/about_r');
+  eq('Nav 圆屏未知目标原样返回', Nav.target('custom/uri'), 'custom/uri');
+  Nav.go(Nav.ABOUT);
+  eq('Nav.go 圆屏跳关于', env.router.calls[env.router.calls.length - 1], 'pages/about_r/about_r');
+  env.setShape('rect', 408, 480, 'FIT 5 Pro');
+  env.loadCommon('layout.js').init(function () {});
   Nav.go(Nav.DETAIL);
   eq('Nav.go 调用 router.replace', env.router.calls[env.router.calls.length - 1], 'pages/detail/detail');
   env.router.replace = function () { throw new Error('router fail'); };
@@ -1195,6 +1371,169 @@ section('首页逻辑 pages/index');
   vm.onHide();
   pending.success({ code: 200, data: fixture('feed_top.xml') });
   eq('首页隐藏后迟到响应不渲染', vm.rows.length + ':' + vm.hasRows, '0:false');
+}
+
+// ================================================================== 圆屏入口与页面逻辑
+section('圆屏入口与页面逻辑（index_r / detail_r / about_r）');
+{
+  // 圆屏设备首启入口 index 页：Layout 判定后替换到 index_r，本页不置 ready
+  const env = createEnv();
+  freshState();
+  env.setShape('circle', 466, 466, 'GT 5 Pro');
+  const entry = env.page('pages/index/index.js');
+  entry.onInit();
+  eq('圆屏首启入口重定向圆屏首页', env.router.calls[env.router.calls.length - 1], 'pages/index_r/index_r');
+  eq('圆屏首启入口 FIT 页不挂载', entry.ready, false);
+  entry.onHide();
+}
+{
+  const env = createEnv();
+  freshState();
+  env.setShape('circle', 466, 466, 'GT 5 Pro');
+  const vm = env.page('pages/index_r/index_r.js');
+  vm.onInit();
+  eq('圆屏首页 Layout 就绪挂载', vm.ready, true);
+  eq('圆屏首页不重定向自身', env.router.calls.length, 0);
+  eq('圆屏栏目格 9 个', vm.catCells.length, 9);
+  ok('圆屏 3×3 栏目坐标', vm.catCells[0].left === 73 && vm.catCells[0].top === 116 && vm.catCells[2].left === 293 && vm.catCells[8].left === 293 && vm.catCells[8].top === 300, JSON.stringify([vm.catCells[0], vm.catCells[2], vm.catCells[8]]));
+  vm.onShow();
+  eq('圆屏首页请求要闻', env.fetchMod.calls[env.fetchMod.calls.length - 1].url, 'https://www.chinanews.com.cn/rss/scroll-news.xml');
+  env.respond(fixture('feed_top.xml'));
+  eq('圆屏首页列表 30 条', vm.rows.length, 30);
+  const RU = env.loadCommon('util.js');
+  ok('圆屏首页标题两行且宽 ≤300', vm.rows.every(function (r) {
+    var ls = r.title.split('\n');
+    return ls.length <= 2 && ls.every(function (line) { return RU.measureLine(line, 24) <= 300; });
+  }));
+  ok('圆屏首页首条标题显式折行两行', vm.rows[0].title.split('\n').length === 2 && vm.rows[0].title.indexOf('中国环境记协') === 0, JSON.stringify(vm.rows[0].title));
+  eq('圆屏首页来源时间压缩字号布局字段保持', vm.rows[0].source + '|' + vm.rows[0].time, '中国新闻网|12-23 22:03');
+  env.storage.setCalls = [];
+  vm.onOpen(0);
+  eq('圆屏首页点击跳圆屏详情', env.router.calls[env.router.calls.length - 1], 'pages/detail_r/detail_r');
+  ok('圆屏首页存储仍为短键值', env.storage.setCalls.length === 2 && env.storage.setCalls.every(function (c) { return c.valid && utf8Bytes(c.value) < 128; }));
+  ok('圆屏首页 active 紧凑交接', env.storage.data.nsA0.indexOf('1|0|r|top|12-23 22:03|https://www.chinanews.com.cn/') === 0);
+  vm.onHide();
+}
+{
+  const roundRec = {
+    id: 'https://www.chinanews.com.cn/sh/2026/12-23/10753692.shtml',
+    title: '网约车融资诈骗案侦破',
+    link: 'https://www.chinanews.com.cn/sh/2026/12-23/10753692.shtml',
+    summary: '上海青浦警方侦破一起以经营网约车为由的融资诈骗案，涉案金额4700余万元。',
+    timeText: '12-23 10:20',
+    source: '中国新闻网',
+    kind: 'rss',
+    catId: 'top',
+    catName: '要闻'
+  };
+  const env = createEnv();
+  freshState({ homeReady: true, catId: 'top', active: JSON.parse(JSON.stringify(roundRec)), keepOn: true, cache: {} });
+  env.setShape('circle', 466, 466, 'GT 5 Pro');
+  const vm = env.page('pages/detail_r/detail_r.js');
+  vm.onInit();
+  eq('圆屏详情 Layout 就绪', vm.ready, true);
+  const DRU = env.loadCommon('util.js');
+  const shortWrap = DRU.wrapText(roundRec.title, 30, 300, 0);
+  ok('圆屏详情头部初值', vm.hasArticle === true && vm.missing === false && vm.title === shortWrap.text && vm.kicker === '要闻');
+  eq('圆屏详情标题行高 40 按 300 宽折行', vm.titleH, shortWrap.lines * 40);
+  eq('圆屏详情 metaTop 33+titleH+6', vm.metaTop, 33 + shortWrap.lines * 40 + 6);
+  eq('圆屏详情 headH metaTop+28+12', vm.headH, 33 + shortWrap.lines * 40 + 6 + 28 + 12);
+  ok('圆屏详情摘要按 268 宽 24/34 估算', vm.showSummary === true && vm.summaryTH % 34 === 0 && vm.summaryH === vm.summaryTH + 16 && vm.summaryText.split('\n').every(function (line) {
+    var u = 0; for (var i = 0; i < line.length; i += 1) { var c = line.charCodeAt(i); u += c < 127 ? 0.66 : 1; }
+    return u * 24 <= 264;
+  }));
+  vm.onShow();
+  eq('圆屏详情加载 blocks 类型', vm.blocks.map(function (b) { return b.kind; }).join(','), 'head,sum,load,tail');
+  eq('圆屏加载块高 80', vm.blocks[2].h, 80);
+  eq('圆屏详情请求链接', env.fetchMod.calls[0].url, roundRec.link);
+  env.respond(fixture('article_cn_long.html'));
+  eq('圆屏详情正文 11 块', vm.blocks.filter(function (b) { return b.kind === 'para'; }).length, 11);
+  ok('圆屏正文块高度规则 26/38', vm.blocks.filter(function (b) { return b.kind === 'para'; }).every(function (b) { return b.th % 38 === 0 && b.h === b.th + 18 && b.t.split('\n').every(function (line) { return DRU.measureLine(line, 26) <= 296; }); }), JSON.stringify(vm.blocks.filter(function (b) { return b.kind === 'para'; }).slice(0, 1)));
+  eq('圆屏详情脚注块 64/tail 100', vm.blocks[vm.blocks.length - 2].h + ':' + vm.blocks[vm.blocks.length - 1].h, '64:100');
+  const realTitle = '4家公司融资4700余万元经营网约车 背后竟是同一伙人';
+  const wrapT = DRU.wrapText(realTitle, 30, 300, 0);
+  eq('圆屏详情正文真实标题按 300 宽折行', vm.title, wrapT.text);
+  eq('圆屏详情标题替换后头部重算', vm.titleH + ':' + vm.headH + ':' + vm.blocks[0].h, wrapT.lines * 40 + ':' + (33 + wrapT.lines * 40 + 6 + 28 + 12) + ':' + (33 + wrapT.lines * 40 + 6 + 28 + 12));
+  vm.onBack();
+  eq('圆屏详情返回圆屏首页', env.router.calls[env.router.calls.length - 1], 'pages/index_r/index_r');
+  vm.onHide();
+}
+{
+  // 圆屏详情失败态 + 重试（无摘要紧凑恢复）
+  const rec = {
+    id: 'https://www.chinanews.com.cn/a/r.shtml', title: '圆屏断网重试测试标题', link: 'https://www.chinanews.com.cn/a/r.shtml',
+    summary: '', timeText: '12-23 09:00', source: '中国新闻网', kind: 'rss', catId: 'top', catName: '要闻'
+  };
+  const env = createEnv();
+  env.setShape('circle', 466, 466, 'GT 5 Pro');
+  const Store = env.loadCommon('store.js');
+  Store.saveActive(rec, function () {});
+  freshState();
+  const vm = env.page('pages/detail_r/detail_r.js');
+  vm.onInit();
+  ok('圆屏详情仅短键恢复不失效', vm.missing === false && vm.hasArticle === true && vm.showSummary === false && vm.navTitle === '要闻');
+  vm.onShow();
+  env.respondFail(5);
+  eq('圆屏详情失败块类型', vm.blocks.map(function (b) { return b.kind; }).join(','), 'head,error,retry,tail');
+  ok('圆屏错误提示 22/32 与步进', vm.errorTH % 32 === 0 && vm.blocks[1].h === vm.errorTH + 28 && vm.blocks[2].h === 84, vm.errorTH + ':' + vm.blocks[1].h + ':' + vm.blocks[2].h);
+  ok('圆屏失败保留短标题预览', vm.title.split('\n').join('') === '圆屏断网重试测试标题' && vm.showRetry === true);
+  vm.onRetry();
+  eq('圆屏重试回到加载块', vm.blocks.map(function (b) { return b.kind; }).join(','), 'head,load,tail');
+  env.respond(fixture('article_cn_short.html'));
+  ok('圆屏重试成功', vm.done === true && vm.blocks.filter(function (b) { return b.kind === 'para'; }).length === 9);
+  vm.onHide();
+}
+{
+  // 圆屏关于页
+  const env = createEnv();
+  freshState();
+  env.setShape('circle', 466, 466, 'GT 5 Pro');
+  const vm = env.page('pages/about_r/about_r.js');
+  vm.onInit();
+  ok('圆屏关于就绪与版本 1.0.2 (1002)', vm.ready === true && vm.keepOn === true && vm.versionText === '轻鸿新闻 v1.0.2 (1002)');
+  vm.onShow();
+  eq('圆屏关于 onShow 常亮', env.brightness.calls[env.brightness.calls.length - 1], true);
+  vm.onKeepOff();
+  ok('圆屏关于关闭常亮', vm.keepOn === false && vm.onBg === '#1C1C1E' && vm.offBg === '#0091FF' && env.storage.data.ns_keep_on === '0' && env.brightness.calls[env.brightness.calls.length - 1] === false);
+  vm.onBack();
+  eq('圆屏关于返回圆屏首页', env.router.calls[env.router.calls.length - 1], 'pages/index_r/index_r');
+  vm.onBack();
+  eq('圆屏关于重复返回去重', env.router.calls.length, 1);
+  vm.onHide();
+}
+{
+  // 圆屏端到端：index_r -> detail_r（独立 VM 仅经 storage）-> index_r
+  const env = createEnv();
+  freshState();
+  env.setShape('circle', 466, 466, 'GT 5 Pro');
+  const home = env.page('pages/index_r/index_r.js');
+  home.onInit();
+  home.onShow();
+  env.respond(fixture('feed_top.xml'));
+  env.storage.setCalls = [];
+  home.onOpen(0);
+  eq('圆屏流程跳转', env.router.calls[env.router.calls.length - 1], 'pages/detail_r/detail_r');
+  ok('圆屏流程 storage 写入均合法短值', env.storage.setCalls.length === 2 && env.storage.setCalls.every(function (c) { return c.valid && utf8Bytes(c.value) < 128; }));
+  const link = home._items[0].link;
+  const previewTitle = home._items[0].title;
+  home.onHide();
+  freshState();
+  const detail = env.page('pages/detail_r/detail_r.js');
+  detail.onInit();
+  ok('圆屏流程详情从 storage 恢复', detail.missing === false && detail.hasArticle === true && detail.title.split('\n').join('') === previewTitle);
+  detail.onShow();
+  eq('圆屏流程拉取正文', env.fetchMod.calls[env.fetchMod.calls.length - 1].url, link);
+  env.respond(fixture('article_cn_long.html'));
+  eq('圆屏流程正文渲染 11 段', detail.done + ':' + detail.blocks.filter(function (b) { return b.kind === 'para'; }).length, 'true:11');
+  detail.onBack();
+  eq('圆屏流程详情返回', env.router.calls[env.router.calls.length - 1], 'pages/index_r/index_r');
+  detail.onHide();
+  const home2 = env.page('pages/index_r/index_r.js');
+  const beforeCalls = env.fetchMod.calls.length;
+  home2.onInit();
+  home2.onShow();
+  eq('圆屏流程返回后重新请求要闻', env.fetchMod.calls.length + ':' + env.fetchMod.calls[beforeCalls].url, '3:https://www.chinanews.com.cn/rss/scroll-news.xml');
+  home2.onHide();
 }
 
 // ================================================================== 详情逻辑
@@ -1476,7 +1815,7 @@ section('关于逻辑 pages/about');
   freshState();
   const vm = env.page('pages/about/about.js');
   vm.onInit();
-  ok('关于初始状态', vm.keepOn === true && vm.onBg === '#0091FF' && vm.offBg === '#1C1C1E' && vm.versionText === '轻鸿新闻 v1.0.1 (1001)');
+  ok('关于初始状态', vm.keepOn === true && vm.onBg === '#0091FF' && vm.offBg === '#1C1C1E' && vm.versionText === '轻鸿新闻 v1.0.2 (1002)');
   vm.onShow();
   eq('关于 onShow 应用常亮', env.brightness.calls[env.brightness.calls.length - 1], true);
   const callsBefore = env.brightness.calls.length;

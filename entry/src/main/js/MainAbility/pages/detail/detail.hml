@@ -1,4 +1,5 @@
 <stack class="root" onswipe="onSwipe" ontouchstart="onTouchStart" ontouchend="onTouchEnd">
+    <stack class="stage" if="{{ready}}">
     <stack class="view">
         <stack class="nav-hot" onclick="onBack">
             <stack class="nav-disc">
@@ -47,5 +48,6 @@
                 </stack>
             </list-item>
         </list>
+    </stack>
     </stack>
 </stack>

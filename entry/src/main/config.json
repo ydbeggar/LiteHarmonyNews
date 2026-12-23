@@ -3,12 +3,12 @@
     "bundleName": "com.liteharmony.news",
     "vendor": "liteharmony",
     "version": {
-      "code": 1001,
-      "name": "1.0.1"
+      "code": 1002,
+      "name": "1.0.2"
     },
     "apiVersion": {
-      "compatible": 60100023,
-      "target": 60100023,
+      "compatible": 40000010,
+      "target": 40000010,
       "releaseType": "Release"
     }
   },
@@ -28,13 +28,15 @@
       "screenShape": {
         "policy": "include",
         "value": [
-          "rect"
+          "rect",
+          "circle"
         ]
       },
       "screenWindow": {
         "policy": "include",
         "value": [
-          "408*480"
+          "408*480",
+          "466*466"
         ]
       }
     },
@@ -54,8 +56,11 @@
         "name": ".MainAbility",
         "pages": [
           "pages/index/index",
+          "pages/index_r/index_r",
           "pages/detail/detail",
-          "pages/about/about"
+          "pages/detail_r/detail_r",
+          "pages/about/about",
+          "pages/about_r/about_r"
         ]
       }
     ],

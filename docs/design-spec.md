@@ -1,8 +1,8 @@
-# 设计规格：轻鸿新闻 1.0.1
+# 设计规格：轻鸿新闻 1.0.2
 
-> 目标设备：**HUAWEI WATCH FIT 5 Pro**（408×480 px，rect 方屏，上报 DPI 195）。
-> 设计依据：`apple-watchos-litewearable-design` Skill（FIT 5 Pro 专属几何、纯深色、单字重 `SourceHanSansSC-Regular`、文字安全列 x∈[28,380]、宽容器列 x∈[16,392]、底部安全线 y≤456）。
-> 本应用**只做 FIT 5 Pro 方屏**，`distroFilter` 限定 `rect` + `408*480`，不设计圆屏。
+> 目标设备：**HUAWEI WATCH FIT 5 Pro**（408×480 px，rect 方屏，上报 DPI 195）与 **GT 系列 466×466 px 圆屏**。
+> 设计依据：`apple-watchos-litewearable-design` Skill（FIT 5 Pro 专属几何、纯深色、单字重 `SourceHanSansSC-Regular`、文字安全列 x∈[28,380]、宽容器列 x∈[16,392]、底部安全线 y≤456）+ 轻鸿股票圆屏适配经验（466 基准、圆屏角落圆钮/居中列/底部渐隐）。
+> 1.0.2 起 `distroFilter` 为 `rect/circle` + `408*480、466*466`；第 2–11 节为 FIT 规格，圆屏规格见第 12 节。不包含 454×454 / 390×390 圆屏。
 
 ## 1. 设计概览
 
@@ -15,9 +15,9 @@
 | 强调色 | Blue `#0091FF`：选中栏目、详情栏目 kicker、加载点、主按钮 |
 | 文字色 | 主文字 `#FFFFFF`；次文字 `rgba(255,255,255,0.55)`；正文 `#F2F2F7`；错误 `#FF9F0A` |
 | 字体 | 全部 `SourceHanSansSC-Regular`，单字重；层级仅靠字号、颜色与透明度 |
-| 最低平台 | HarmonyOS API 23（compatible/target 60100023），`liteWearable`，仅深色 |
+| 最低平台 | HarmonyOS **API 10**（`4.0.0(10)`，compatible/target `40000010`），`liteWearable`，仅深色 |
 | 性能预算 | 单页 JS < 48KB；正文按 106 字分块、段内显式折行；列表内存缓存当前页面会话内有效（60 秒新鲜度）；请求超时 15 秒 |
-| 版本 | 轻鸿新闻 v1.0.1 (1001)，包名 `com.liteharmony.news`，作者：豚鼠 |
+| 版本 | 轻鸿新闻 v1.0.2 (1002)，包名 `com.liteharmony.news`，作者：豚鼠 |
 
 ## 2. 能力裁剪
 
@@ -181,3 +181,53 @@ Lite `<text>` 支持 `\n`。为了在 30px 正文（宽 352）下避免“句号
 - `@system.storage.set` 的 value 为字符串时 UTF-8 长度必须 **小于 128 字节**，key 最长 32 字符且不能包含 `\\/"*+,:;<=>?[]|` 等字符（HarmonyOS 官方文档）。
 - 跨页交接不能写完整文章 JSON；紧凑串（如 75 字节）与短标题分键存储，写入成功后再跳转；详情正文成功后从 `<h1>`/`<title>` 或知乎 JSON `title` 提取完整标题回填。
 - `tools/smoke.js` 的 storage mock 强制同样的键值限制；任何新的持久化字段都必须先确认最坏 UTF-8 长度 <128 字节。
+
+## 12. 双形态与 466×466 圆屏规格（1.0.2）
+
+### 12.1 形态判定与首帧门控
+
+- `common/layout.js`（纯 ES5 零正则）：`@system.device.getInfo` 返回的窗口宽高优先——`abs(w-h)<=2` 判圆屏（即使 `screenShape` 误报 rect），明显长方判方屏；无宽高时依次看 `screenShape`、型号含 `GT`/`FIT` 兜底；`getInfo` 600ms 未返回按 FIT 兜底；结果缓存 `globalThis.__nsLayoutProfile`（无 `globalThis` 时仅内存）。
+- `common/nav.js`：按 `Layout.isRound()` 将 `home/detail/about` 映射到 FIT 目录（`pages/index|detail|about`）或圆屏目录（`pages/index_r|detail_r|about_r`）。
+- 首帧门控：FIT 页面以 `<stack class="stage" if="{{ready}}">` 包裹主体，避免圆屏设备先按 FIT 几何渲染；FIT `index` 判定圆屏后 `router.replace` 到 `index_r`，模拟器实测入口启动后画面与 `index_r` 抓帧字节一致。圆屏页面在 `Layout.init` 回调后置 `ready=true`。
+
+### 12.2 圆屏通用几何（466×466）
+
+- 画布 `466×466` 纯黑；角落圆钮 68×68，圆底 58×58 r29（边缘留 5px），图标 34×34（12,12）；顶栏圆钮居中 y=48，左侧 `x=96`、右侧 `x=302`。
+- 导航标题居中 `y=58` 高 44：首页标题 f32/lh44 宽 160（left153）；内页导航标题 f28/lh44 宽 220（left123）。
+- 底部渐隐使用 `common/shader.png` 拉伸为 `466×32`，仅在可滚动内容存在时出现；首页 top324，内页 top376。
+
+### 12.3 圆屏首页 / 栏目覆盖层（`pages/index_r`）
+
+| 元素 | 几何与样式 |
+|---|---|
+| 列表 | `(63,116,340×240)`，行高 112；卡片 340×100 r20 `rgba(255,255,255,.095)` + 1px 高光边 |
+| 卡片文字 | 标题 left18 top9 w304 高58 f24/lh29 两行；来源 left18 top72 w170 f20/lh26；时间 left190 top72 w132 f20 右对齐 |
+| 首页加载/空/失败态 | state-box `(83,118,300×220)` 居中；retry 260×68 r34，文字 f24/lh32 top18 |
+| Toast | left97 top338 w272 h44；文字 f20/lh26 top9（“刷新失败 · 显示缓存”等） |
+| 九宫格 | cell 100×80 r22；列 `left=73+110*col`（0..2 → 73/183/293），行 `top=116+92*row`（0..2 → 116/208/300）；文字 f26/lh34 居中 top23；当前栏目 `#0091FF` |
+| 底注 | left93 top390 w280 h24 f18/lh24 居中：“点按选择栏目 · 左右滑动切换” |
+
+### 12.4 圆屏详情（`pages/detail_r`）
+
+| 元素 | 几何与样式 |
+|---|---|
+| 导航 | 返回圆钮 `(96,48,68×68)`；导航标题 left123 top58 w220 h44 f28/lh44 |
+| 列表 | `(83,128,300×280)`；底部 shader `(0,376,466×32)` 仅 `done=true` 显示（错误/加载态不出现） |
+| 头部 | kicker f21/lh28 宽 300；文章标题 f30/lh40 宽 300，`top=33`；meta f21/lh28；`meta` 距标题 6、距下方 12 |
+| 摘要卡 | 宽 300 r18 `rgba(255,255,255,.06)`；竖条 w3 h18 top9；摘要文字 left16 top8 w268 f24/lh34 |
+| 正文 | f26/lh38 宽 300，颜色 `#F2F2F7`；段落用 `Article.buildRows(..., 26, 38, 300)` 重建 |
+| 加载/错误 | 加载 f24/lh32；错误 f22/lh32 宽 300 `#FF9F0A` top14；重试钮 `(left30,240×64 r32)`，文字 f24/lh32 top16 |
+| 尾注/尾部留白 | 尾注 f20/lh26 top18；列表尾部留白 100，便于把“全文完”滚到渐隐上方 |
+| 无文章 | missing-box `(83,150,300×210)`；按钮 260×68 r34 top118，文字 f24/lh32 top18 |
+
+### 12.5 圆屏关于（`pages/about_r`）
+
+- 屏幕常亮行：label `(83,112,132×32)` f24/lh32；胶囊 78×52 r26 top104，开启 left222 / 关闭 left308，文字 f22/lh30 top11；选中 `#0091FF`。
+- 来源卡 `(83,176,300×112)` r20：kicker f20/lh26 top8；两行来源 f23/lh32 宽 264（top37、top69）。
+- 版本行 left83 top298 w300 h22 f18/lh22：`轻鸿新闻 v1.0.2 (1002)`；作者行 top320：`作者：豚鼠`；两行声明 f16/lh20 top344/366（底边 386 在圆内）。
+
+### 12.6 API 基线与打包
+
+- `build-profile.json5`：`targetSdkVersion` / `compatibleSdkVersion` = `"4.0.0(10)"`；`entry/src/main/config.json`：`apiVersion.compatible=40000010`、`target=40000010`（`4.0.0(10)` 的编码为 `40000010`，不是 `40100010`）。
+- 6 页面：`pages/index/index`、`pages/index_r/index_r`、`pages/detail/detail`、`pages/detail_r/detail_r`、`pages/about/about`、`pages/about_r/about_r`；`distroFilter` `screenShape=[rect,circle]`、`screenWindow=[408*480,466*466]`。
+- `verify-build.ps1` 校验 HAP 内 `config.json`：API 40000010、6 页齐全、双形态过滤、versionCode 1002、21 条目 / 0 PNG / 0 `.bc`、页面 JS < 48KB、Lite 兼容扫描。

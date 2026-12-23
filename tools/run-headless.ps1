@@ -7,6 +7,9 @@ param(
   [int]$Heap = 524288,
   [int]$DelayMs = 250,
   [int]$Count = 2,
+  [string]$Shape = 'rect',
+  [int]$W = 408,
+  [int]$H = 480,
   [string]$Out = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -38,7 +41,7 @@ $errLog = Join-Path $env:TEMP "news-$Tag-err.txt"
 $node = 'C:\Program Files\Huawei\DevEco Studio\tools\node\node.exe'
 if (-not (Test-Path -LiteralPath $node)) { $node = 'node' }
 $capJs = Join-Path $PSScriptRoot 'capture-frame.js'
-$simArgs = @('-refresh','region','-projectID','283135113','-ts','trace_test_commandPipe','-j',(Join-Path $stage 'assets\js\MainAbility'),'-s',"liteharmony_news_$Tag",'-device','liteWearable','-shape','rect','-sd','160','-bn','com.liteharmony.news','-or','408','480','-cr','408','480','-hs',"$Heap",'-n','entry','-url',$Page,'-ilt','false','-lws',"$Port")
+$simArgs = @('-refresh','region','-projectID','283135113','-ts','trace_test_commandPipe','-j',(Join-Path $stage 'assets\js\MainAbility'),'-s',"liteharmony_news_$Tag",'-device','liteWearable','-shape',$Shape,'-sd','160','-bn','com.liteharmony.news','-or',"$W","$H",'-cr',"$W","$H",'-hs',"$Heap",'-n','entry','-url',$Page,'-ilt','false','-lws',"$Port")
 if (Test-Path -LiteralPath $outLog) { Remove-Item -LiteralPath $outLog -Force }
 if (Test-Path -LiteralPath $errLog) { Remove-Item -LiteralPath $errLog -Force }
 $outDir = Split-Path -Parent $Out

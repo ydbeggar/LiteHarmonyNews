@@ -2,6 +2,7 @@ import Net from '../../common/net.js';
 import Article from '../../common/article.js';
 import Session from '../../common/session.js';
 import Store from '../../common/store.js';
+import Layout from '../../common/layout.js';
 import Crown from '../../common/crown.js';
 import Nav from '../../common/nav.js';
 import Swipe from '../../common/swipe.js';
@@ -18,6 +19,7 @@ var NOTE_LH = 36;
 
 export default {
   data: {
+    ready: false,
     booting: true,
     missing: false,
     hasArticle: false,
@@ -51,6 +53,13 @@ export default {
     this._article = null;
     this._needLoad = true;
     this._lastBackAt = 0;
+    this.ready = false;
+    Layout.init(function () {
+      that.ready = true;
+      if (that._active) {
+        that.applyCrown();
+      }
+    });
     var rec = Session.get().active;
     if (rec) {
       this.applyArticle(rec);

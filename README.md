@@ -5,18 +5,20 @@
 <h1 align="center">轻鸿新闻 · LiteHarmonyNews</h1>
 
 <p align="center">
-面向 <b>HUAWEI WATCH FIT 5 Pro</b>（408×480 方屏）的纯 JS <code>liteWearable</code> 手表新闻应用：<br>
+面向 <b>HUAWEI WATCH FIT 5 Pro</b>（408×480 方屏）与 <b>GT 系列 466×466 圆屏</b>的纯 JS <code>liteWearable</code> 手表新闻应用：<br>
 9 个新闻栏目分类、点按查看正文全文、栏目网格与左右滑动切换、轻量本地存储与屏幕常亮。
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.1%20(1001)-0091FF" alt="version">
-  <img src="https://img.shields.io/badge/HarmonyOS-liteWearable-30D158" alt="liteWearable">
-  <img src="https://img.shields.io/badge/device-FIT%20408%C3%97480-FF4245" alt="device">
+  <img src="https://img.shields.io/badge/version-1.0.2%20(1002)-0091FF" alt="version">
+  <img src="https://img.shields.io/badge/HarmonyOS-liteWearable%20API%2010-30D158" alt="liteWearable">
+  <img src="https://img.shields.io/badge/device-FIT%20408%C3%97480%20%2B%20GT%20466%C3%97466-FF4245" alt="device">
   <img src="https://img.shields.io/badge/license-personal%20project-lightgrey" alt="personal project">
 </p>
 
 ## 界面预览
+
+**FIT 5 Pro 408×480 方屏**
 
 | 新闻首页（要闻） | 栏目分类（3×3 网格） | 关于页 | 刷新失败保留缓存提示 |
 | :---: | :---: | :---: | :---: |
@@ -28,72 +30,91 @@
 | ![中新网详情](docs/images/detail-cn.jpg) | ![知乎详情](docs/images/detail-zhihu.jpg) | ![空结果](docs/images/home-empty.jpg) | ![详情失败](docs/images/detail-error.jpg) |
 | 标题/meta/正文按宽度显式折行 | 避头尾：“…脊兽” / “吧。” | “暂无新闻” + 重新加载 | “全文加载失败” + 重新加载 |
 
-> 截图来自无头 LiteWearable 模拟器对 release HAP 的实际抓帧（408×480）；模拟器独立无头模式不驱动真实网络，列表与正文通过临时 staging 注入工程 `tools/fixtures/` 中保存的真实接口响应样本展示，**不修改交付包**。其余状态（栏目覆盖层、toast、空结果、失败态、失效态）使用临时 staging 状态注入验证，见 `docs/v1.0.1.md`（1.0.0 记录见 `docs/v1.0.0.md`）。
+**GT 系列 466×466 圆屏（新增）**
+
+| 圆屏首页 | 圆屏栏目分类 | 圆屏新闻详情 |
+| :---: | :---: | :---: |
+| ![圆屏首页](docs/images/round-home.jpg) | ![圆屏栏目](docs/images/round-cats.jpg) | ![圆屏详情](docs/images/round-detail.jpg) |
+| 标题居中、双圆钮、两张卡片与底部渐隐 | 3×3 居中九宫格，全部落在圆内 | 300px 正文列、底部渐隐，仅正文完成后出现 |
+
+| 圆屏关于页 | 圆屏加载失败 | 圆屏详情失败 | 圆屏文章失效 |
+| :---: | :---: | :---: | :---: |
+| ![圆屏关于](docs/images/round-about.jpg) | ![圆屏失败](docs/images/round-home-error.jpg) | ![圆屏详情失败](docs/images/round-error.jpg) | ![圆屏缺失](docs/images/round-missing.jpg) |
+| 常亮开关、来源卡、版本与作者 | 居中原生重试胶囊 | 错误态隐藏渐隐层，重试钮完整可见 | “文章已失效” + 返回首页 |
+
+> 截图来自无头 LiteWearable 模拟器对 1.0.2 release HAP 的实际抓帧；模拟器独立无头模式不驱动真实网络，列表与正文通过临时 staging 注入工程 `tools/fixtures/` 中保存的真实接口响应样本展示，**不修改交付包**。FIT 的栏目/toast/加载/空态/知乎/失败/失效截图沿用 1.0.1 已验证界面（1.0.2 仅新增 `ready` 首帧门控，FIT 视觉未变）；圆屏全部为 1.0.2 新抓帧。详见 `docs/v1.0.2.md`。
 
 ## 功能特性
 
+- **双形态适配**：FIT 5 Pro `408×480 rect` 与 GT 系列 `466×466 circle`；`distroFilter` 包含 `rect/circle` 与 `408*480、466*466`。圆屏判定吸收轻鸿股票经验：窗口宽高 1:1 判圆屏、明显长方判方屏，其次 `screenShape`，再按型号 GT/FIT 兜底，600ms 看门狗回退 FIT。
 - **9 个新闻栏目**：要闻、国内、国际、财经、体育、文化、健康、教育（中国新闻网 RSS 8 个栏目）+ 知乎（知乎日报公开 API）。
-- **新闻首页**：两行标题（28/34）、来源与时间（23/29）；原生 `list` 滚动与表冠聚焦；顶部 70×70 圆钮打开栏目网格 / 手动刷新；列表左右滑动循环切换栏目（550ms 去重）。
-- **栏目分类覆盖层**：3×3 网格，112×92 r24 栏目格，当前栏目 `#0091FF` 蓝色高亮；左上返回、右上进入关于页；底部提示“点按选择栏目 · 左右滑动切换”。
-- **新闻详情**：点击任意卡片进入详情页，按来源提取正文纯文本（中新网去标签/脚本/广告并按段落整理；知乎日报取 `body` 文本），标题/meta/正文全部按宽度显式折行；正文成功后还会从页面 `<h1>`/`<title>` 或知乎 JSON `title` 提取真实标题覆盖短标题预览；支持 60 字长段落自动分块（每块 ≤106 字）、`来源：xxx · 全文完` 尾注、长列表表冠滚动。
-- **中文排版避头尾**：Lite `<text>` 支持 `\\n`，`common/util.js` 的 `wrapText` 在 30px 正文（宽 352，每行 11 汉字）下显式折行：闭合标点不落行首（“哎，说个不一样的脊兽” / “吧。”），开启标点不落行尾，英文/数字整词尽量不拆；列表两行标题超出加省略号。
-- **缓存与刷新**：列表缓存保存在当前页面内存会话（`globalThis.__nsState.cache`，60 秒新鲜度）；切栏目先展示内存缓存再后台刷新；刷新失败保留旧列表并 toast“刷新失败 · 显示缓存”；无缓存失败显示“加载失败 + 重新加载”。`@system.storage` 只持久化上次栏目 id（`ns_home`，不超过 16 字符），不再尝试写入会被真机拒绝的大 JSON。
-- **跨页交接**：遵守 `@system.storage` 单键值 <128 字节限制；首页点按后将链接与元数据压成紧凑串（`kindFlag|catId|timeText|link`，夹具实测 75 字节）写入 `nsA0`（超长时自动分块 `nsA1..`），标题裁剪为 ≤120 字节的短预览写入 `ns_t0`；**等待两个键都写入成功后才跳转详情**。详情页优先内存、其次从存储恢复；正文请求成功后用页面真实标题覆盖预览。正文段落只保存在内存，不落盘。
-- **状态覆盖**：首页加载/空结果/失败/缓存提示/toast；详情加载/失败重试/无正文/文章已失效；关于页屏幕常亮开关。
-- **屏幕常亮**：关于页“开启/关闭”开关，调用 `@system.brightness.setKeepScreenOn`，默认开启，`ns_keep_on` 持久化。
-- **关于页**：资讯来源卡（中国新闻网 RSS / 知乎日报 API）、`轻鸿新闻 v1.0.1 (1001)`、`作者：豚鼠`、两行版权与免责声明。
-- **图标与资源**：蓝色圆形预裁切应用图标（92/80/92）与 4 个 80×80 白色线性图标（返回/刷新/栏目网格/信息），由 `tools/gen_assets.py` 生成；1024 发布图标由 `tools/gen_release_icon.py` 生成。
+- **新闻首页**：两行标题、来源与时间；原生 `list` 滚动与表冠聚焦；顶部圆钮打开栏目网格 / 手动刷新；列表左右滑动循环切换栏目（550ms 去重）。圆屏采用 400 宽逻辑布局、标题居中、双 68×68 底角圆钮、卡片 340×100 r20、列表 `(63,116,340×240)`、底部 `466×32` 渐隐。
+- **栏目分类覆盖层**：3×3 网格，当前栏目 `#0091FF` 蓝色高亮；左上返回、右上进入关于页；底部提示“点按选择栏目 · 左右滑动切换”。圆屏格子 100×80 r22，居中排列（列 `x=73+110*col`、行 `y=116+92*row`），底注在圆内 `y=390`。
+- **新闻详情**：点击任意卡片进入详情页，按来源提取正文纯文本；标题/meta/正文按宽度显式折行；正文成功后从页面 `<h1>`/`<title>` 或知乎 JSON `title` 提取真实标题覆盖短标题预览；长段落自动分块、尾注“来源：xxx · 全文完”。FIT 正文 30/42 宽 352；圆屏正文 26/38 宽 300，返回圆钮 68×68、导航标题 f28、列表 `(83,128,300×280)`、底部渐隐仅在正文完成后显示（不遮挡错误重试钮）。
+- **中文排版避头尾**：`common/util.js` 的 `wrapText` 显式折行：闭合标点不落行首、开启标点不落行尾、英文/数字整词尽量不拆；列表标题超出加省略号。
+- **缓存与刷新**：列表缓存保存在当前页面内存会话（`globalThis.__nsState.cache`，60 秒新鲜度）；刷新失败保留旧列表并 toast“刷新失败 · 显示缓存”；无缓存失败显示“加载失败 + 重新加载”。`@system.storage` 只持久化短数据（`ns_home`、`nsA0..`、`ns_t0`、`ns_keep_on`）。
+- **跨页交接**：遵守 `@system.storage` 单键值 <128 字节限制；首页将链接与元数据压成紧凑串写入 `nsA0`（超长自动分块 `nsA1..`），标题裁剪 ≤120 字节写入 `ns_t0`；等待写入成功后才跳转。圆屏与方屏共用同一套交接键。
+- **屏幕常亮**：关于页“开启/关闭”开关，调用 `@system.brightness.setKeepScreenOn`，默认开启，`ns_keep_on` 持久化；关于页显示来源、版本、作者与声明。
+- **图标与资源**：蓝色圆形预裁切应用图标（92/80/92）与线性图标（返回/刷新/栏目网格/信息）；1024 发布图标沿用 1.0.0。
 
 ## 技术要点
 
-- HarmonyOS **liteWearable** 纯 JS 应用（API 23+，仅 `rect 408×480`，仅深色），`distroFilter` 限定 `rect` + `408*480`，不支持圆屏。
-- **三页独立页面**：`pages/index/index`（首页 + 栏目覆盖层）、`pages/detail/detail`（文章详情）、`pages/about/about`（关于/常亮设置）；所有几何写成各页面静态 CSS。
-- **纯 ES5 且零正则字面量**：FIT 5 Pro 的 ACELite JS 引擎遇到 `/.../` 字面量会导致整页 `Eval JS file failed` → 黑屏；`String.prototype.trim` 也用逐字符实现替代。`tools/check-lite-compat.js` 在 smoke 与构建校验中自动扫描源码及最终 HAP 内 JS。
-- **单页 JS < 48KB 约束**：`tools/build.ps1` 在打包前强制校验 3 页 JS 均 < 48KB 且 hvigor 原始产物生成同名 `.bc`；最终页面 JS 最大 35,911 B（`pages/index/index.js`）。
-- **BIN-only 打包**：`tools/pack-app.ps1` 从 HAP 中移除页面 PNG 与 `.bc`（保留 `.png.bin`），`tools/verify-build.ps1` 校验 18 条目 / 0 PNG / 0 `.bc` / 3 页齐全 / Lite 兼容性。
-- **动态行高列表**：详情页用单个 `list-item` 循环绑定 `blocks`（`head/sum/load/error/retry/para/foot/tail`），`style="height: {{item.h}}px;"` 动态行高，由 `wrapText` 的行数精确计算高度；真实标题到达后同步重算 `titleH/metaTop/headH` 并重建列表。
-- **控件文字居中**：所有可点击文字控件统一 `<stack>` 背景 + 绝对定位 `<text>`，`top = (容器高 − 行高) / 2`，`text-align: center`；不使用 `div` flex 或整高 `line-height` 居中。
+- HarmonyOS **liteWearable** 纯 JS 应用，**API 基线 10（`4.0.0(10)`，`compatible/target=40000010`）**，仅深色；`distroFilter` 支持 `rect 408×480` 与 `circle 466×466`（不包含 454/390 圆屏，与轻鸿股票最终版一致）。
+- **静态双套页面目录 + 运行时路由**：
+  - FIT：`pages/index/index`、`pages/detail/detail`、`pages/about/about`；
+  - 圆屏：`pages/index_r/index_r`、`pages/detail_r/detail_r`、`pages/about_r/about_r`；
+  - `common/layout.js` 判定形态；`common/nav.js` 按形态映射页目录；应用入口 `pages/index/index` 检测到圆屏时首帧 `router.replace` 到 `index_r`（模拟器实测与 `index_r` 抓帧字节一致）；页面主体用 `<stack class="stage" if="{{ready}}">` 首帧门控，避免圆屏设备先按 FIT 几何渲染列表导致行高缓存错误（吸收轻鸿股票经验）。
+- **纯 ES5 且零正则字面量**：ACELite JS 引擎遇到 `/.../` 字面量会导致整页 `Eval JS file failed` → 黑屏；`String.prototype.trim` 也用逐字符实现替代。`tools/check-lite-compat.js` 在 smoke 与构建校验中自动扫描 7 个 JS 源码及最终 HAP 内 JS。
+- **单页 JS < 48KB 约束**：`tools/build.ps1` 在打包前强制校验 6 页 JS 均 < 48KB 且 hvigor 原始产物生成同名 `.bc`；最大页面 JS 38,656 B（`pages/detail/detail.js` 或圆屏详情）。
+- **BIN-only 打包**：`tools/pack-app.ps1` 从 HAP 中移除页面 PNG 与 `.bc`（保留 `.png.bin`），`tools/verify-build.ps1` 校验 21 条目 / 0 PNG / 0 `.bc` / 6 页齐全 / API10 / 双形态 / Lite 兼容性。
+- **动态行高列表**：详情页用单个 `list-item` 循环绑定 `blocks`（`head/sum/load/error/retry/para/foot/tail`），`style="height: {{item.h}}px;"` 动态行高，由 `wrapText` 的行数精确计算；圆屏 `detail_r` 使用独立 300px 正文列常量重新构建行。
+- **控件文字居中**：所有可点击文字控件统一 `<stack>` 背景 + 绝对定位 `<text>`，`top = (容器高 − 行高) / 2`，`text-align: center`（遵循 apple-watchos-litewearable-design 经验）。
 - **资讯源**：
   - 中国新闻网 RSS：`https://www.chinanews.com.cn/rss/{scroll-news,china,world,finance,sports,culture,health,edu}.xml`
   - 知乎日报：`https://news-at.zhihu.com/api/4/news/latest`，正文 `https://news-at.zhihu.com/api/4/news/{id}`
-  - 文章正文：中新网文章链接（`http://` / `https://www.chinanews.com.cn/...`）抓取 HTML 并提取正文段落；解析器只用字符串扫描与手写标签状态机，不使用正则。
+  - 文章正文：中新网文章链接抓取 HTML 并提取正文段落；解析器只用字符串扫描与手写标签状态机，不使用正则。
 - **构建工具链**：DevEco Studio 26.0.1.450 / SDK 26.0.1.130 / hvigor 6.26.22；产物为未签名 `.app` / `.hap`。
 
 ## 项目结构
 
 ```text
-AppScope/                         应用级配置（包名 com.liteharmony.news、名称“轻鸿新闻”、versionCode 1001、图标）
+AppScope/                         应用级配置（包名 com.liteharmony.news、名称“轻鸿新闻”、versionCode 1002、图标）
 entry/src/main/
-  config.json                     模块配置（1.0.1 / 1001、3 个页面、distroFilter rect / 408*480、INTERNET 权限）
+  config.json                     模块配置（1.0.2 / 1002、API 40000010、6 个页面、distroFilter rect+circle / 408*480+466*466）
   resources/                      字符串、颜色、图标资源
   js/MainAbility/
     app.js
     common/
+      layout.js                   形态判定（方屏/圆屏、600ms 看门狗、globalThis 缓存）
+      nav.js                      按形态映射 FIT / 圆屏页面目录
       sources.js                  9 个栏目配置（URL/来源/解析类型）
       util.js                     纯 ES5 文本工具：trim/collapse/decodeEntities/stripTags/wrapText/shortTitle 等
       feed.js                     RSS 与知乎日报 JSON 列表解析
-      article.js                  中新网 HTML 正文提取、知乎 body 提取、标题提取（h1/title/JSON title）、cleanLines、buildRows（调用 wrapText）
+      article.js                  正文提取、标题提取、cleanLines、buildRows
       net.js                      @system.fetch 封装（超时/取消/HTTP 状态）
-      store.js                    @system.storage 严格限长读写（<128B；ns_home / nsA0.. / ns_t0 / ns_keep_on）与超时兜底
+      store.js                    @system.storage 严格限长读写（<128B）与超时兜底
       session.js                  同一 VM 内存状态 globalThis.__nsState
-      nav.js / swipe.js / crown.js / screen.js  路由、手势、表冠焦点、屏幕常亮
-      ic_back.png / ic_refresh.png / ic_grid.png / ic_info.png / shader.png
-    pages/index/                  FIT 首页 + 栏目覆盖层（HML/CSS/JS）
-    pages/detail/                 FIT 文章详情（HML/CSS/JS）
-    pages/about/                  FIT 关于页（HML/CSS/JS）
+      swipe.js / crown.js / screen.js  手势、表冠焦点、屏幕常亮
+      shader.png / ic_*.png       渐隐与线性图标
+    pages/index/                  FIT 首页 + 栏目覆盖层（含 ready 门控与圆屏重定向）
+    pages/detail/                 FIT 文章详情
+    pages/about/                  FIT 关于页
+    pages/index_r/                466 圆屏首页 + 栏目覆盖层
+    pages/detail_r/               466 圆屏文章详情
+    pages/about_r/                466 圆屏关于页
 docs/
-  design-spec.md                  设计规格（FIT 5 Pro 几何、字阶、颜色、逐屏规格、排版规则）
+  design-spec.md                  FIT + 圆屏设计规格、字阶、颜色、逐屏规格、存储约束
   install.md                      签名/安装说明
-  v1.0.0.md                       1.0.0 开发、测试与模拟器验收记录（历史）
-  v1.0.1.md                       1.0.1 真机文章失效根因、修复与验收记录
-  images/                         README 截图与发布图标
-frames/                           模拟器最终抓帧（sim-*.jpg）与图标预览（app-icon-preview.png）
+  v1.0.0.md / v1.0.1.md           历史版本记录
+  v1.0.2.md                       1.0.2 圆屏适配 + API10 开发与验收记录
+  images/                         README 截图（FIT + 圆屏）与发布图标
+frames/                           模拟器最终抓帧（sim-*.jpg / sim-round-*.jpg）与图标预览
 tools/
   build.ps1 / build.cmd           构建入口（smoke → hvigor release → 原始 HAP 校验 → pack-app → verify-build）
-  smoke.js                        冒烟测试（563 项断言，覆盖静态约束、解析、排版、严格 128B 存储 mock、三页逻辑与独立 VM 端到端）
+  smoke.js                        冒烟测试（716 项断言，含 Layout/Nav/圆屏页面/E2E/API10/双形态）
   pack-app.ps1 / verify-build.ps1 组装未签名 .app 与产物校验
   check-lite-compat.js            Lite JS 兼容性扫描（零正则 / 纯 ES5）
-  run-headless.ps1 / capture-frame.js  无头模拟器抓帧
+  run-headless.ps1 / capture-frame.js  无头模拟器抓帧（支持 -Shape/-W/-H）
   gen_assets.py / gen_release_icon.py  图标生成
   fixtures/                       12 个真实接口/文章响应夹具
   deveco-env.ps1 / build.cmd      DevEco 环境探测与 ASCII 构建入口
@@ -116,44 +137,45 @@ node tools\smoke.js
 pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -SkipSmoke
 ```
 
-- 冒烟测试：**563/563 项断言通过**（`tools/smoke.js`）；storage mock 按官方限制拒绝 key >32 字符/非法字符/值 ≥128 字节。
-- 构建校验：hvigor `BUILD SUCCESSFUL`；3/3 页 JS < 48KB 且 3/3 页 `.bc` 转换成功；最终 HAP 18 条目 / 0 PNG / 0 `.bc`；Lite 兼容性扫描通过。
+- 冒烟测试：**716/716 项断言通过**（`tools/smoke.js`）；含 Layout 判定、Nav 圆屏映射、圆屏页面静态约束与逻辑/E2E、版本/API/distroFilter/6 页断言、Lite 兼容扫描与严格 storage mock。
+- 构建校验：hvigor `BUILD SUCCESSFUL`；6/6 页 JS < 48KB 且 6/6 页 `.bc` 转换成功；最终 HAP 21 条目 / 0 PNG / 0 `.bc`；Lite 兼容性检查通过（7 个 JS 文件）。
 - 当前未签名产物（`dist/unsigned/`）：
-  - `轻鸿新闻-v1.0.1-unsigned-final.hap`：**45,865 B**，SHA256 `DD7ECDC483F26722BE51FAF8F35C1F4C8AA9EC09802AF63352F7629080D21090`
-  - `轻鸿新闻-v1.0.1-unsigned-final.app`：**39,288 B**，SHA256 `C8D4CDB8240854CFB8E976AEE03BC1E845E17A69813E0FBF14B8F2037A9AADB2`
+  - `轻鸿新闻-v1.0.2-unsigned-final.hap`：**80,971 B**，SHA256 `462507B2D171DB75A49CB9AFC32C91AA2CB4578E3105F763D7DAB3EB6288F927`
+  - `轻鸿新闻-v1.0.2-unsigned-final.app`：**72,882 B**，SHA256 `2EC1798D4DB40DC63FBE8B981F1ED42E6B67A82FF7BA98648B2C5F1427D7369D`
   - `应用图标.png`：1024×1024，**49,578 B**，SHA256 `45237E13B89161D72F6686E1D8015A99FEFC64F2CDDAA62DCBC7F9F87FDD7666`
 
 ### 无头模拟器抓帧
 
 ```powershell
-# 首页列表（注入真实要闻夹具，-Count 1）
-pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File tools\run-headless.ps1 -Count 1 -Page pages/index/index -Inject <state.js> -Out frames\sim-home.jpg
+# 圆屏页面（GT 466×466）
+pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File tools\run-headless.ps1 -Shape circle -W 466 -H 466 -Count 2 -Page pages/index_r/index_r -Inject <state.js> -Out frames\sim-round-home.jpg
 
-# 详情页（注入真实文章正文段落）
-pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File tools\run-headless.ps1 -Count 1 -Page pages/detail/detail -Inject <state.js> -Out frames\sim-detail-cn.jpg
+# FIT 页面（408×480）
+pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File tools\run-headless.ps1 -Shape rect -W 408 -H 480 -Count 2 -Page pages/detail/detail -Inject <state.js> -Out frames\sim-detail-cn.jpg
 
-# 关于页（默认数据）
-pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File tools\run-headless.ps1 -Count 1 -Page pages/about/about -Out frames\sim-about.jpg
+# 圆屏入口重定向验证（实际启动页 pages/index/index）
+pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File tools\run-headless.ps1 -Shape circle -W 466 -H 466 -Count 2 -Page pages/index/index -Inject <state.js> -Out frames\sim-round-entry.jpg
 ```
 
-- 模拟器：`C:\Program Files\Huawei\DevEco Studio\sdk\default\hms\previewer\liteWearable\bin\Simulator.exe`（工作目录必须是 `bin`），固定 `-bn com.liteharmony.news -shape rect -sd 160 -or 408 480 -cr 408 480 -hs 524288`。
-- 独立无头模式需 `-Count 1` 抓首帧；`tools/run-headless.ps1` 会把 HAP 解包到 `%TEMP%\news-stage-<Tag>`，将 `-Inject` 前置到 staging `app.js` 后启动模拟器并记录 errlines。
-- 1.0.1 复抓了关于页与“紧凑交接详情”抓帧（无摘要卡），均无 JS 异常/OOM；其余界面自 1.0.0 未变。截图与状态说明见 `frames/`、`docs/v1.0.0.md` 与 `docs/v1.0.1.md`。
+- 模拟器：`C:\Program Files\Huawei\DevEco Studio\sdk\default\hms\previewer\liteWearable\bin\Simulator.exe`（工作目录必须是 `bin`），固定 `-bn com.liteharmony.news -sd 160 -hs 524288`；`run-headless.ps1` 默认 `-Count 2`（首帧 blank，第二帧为渲染结果）。
+- 独立无头模式不驱动真实网络/定时器；`@system.fetch` 会立即失败，错误/空态/加载态通过临时 staging 注入 `globalThis.__nsState` 复现，**不修改交付包**。
+- 1.0.2 圆屏抓帧覆盖：首页、栏目覆盖层（临时 HAP 将 `showCats:false` 改 `true`）、详情、关于、加载失败、详情失败、文章失效、入口重定向；FIT 覆盖首页/详情/关于回归。全部 `errlines=0`、无 JS 异常/OOM。详见 `docs/v1.0.2.md`。
 
 ## 签名与安装
 
-本仓库交付的是**未签名** `.app` / `.hap`。安装到 FIT 5 Pro 前需要使用自己的开发者证书与 profile 签名（bundleName 为 `com.liteharmony.news`），详见 [docs/install.md](docs/install.md)。未签名包不能直接安装；如果之前装过同包名的测试包，建议先卸载再安装。
+本仓库交付的是**未签名** `.app` / `.hap`。安装前需要使用自己的开发者证书与 profile 签名（bundleName 为 `com.liteharmony.news`），详见 [docs/install.md](docs/install.md)。未签名包不能直接安装；本版 versionCode 为 `1002`，如覆盖安装失败，建议先卸载旧版再安装。
 
 ## 已知边界
 
-- 只支持 FIT 5 Pro 408×480 方屏，不包含圆屏布局。
-- 正文只提取纯文本段落，不渲染新闻图片/视频；部分以图片为主的报道可能提示“未提取到更多正文，可能为图片或视频报道”。
+- 圆屏仅支持 **466×466**（GT 系列），未覆盖 454×454 / 390×390；其它尺寸或非方形屏幕未适配。
+- 圆屏列表/详情采用 400px/300px 宽逻辑列，依靠 `466×32` 底部渐隐提示可滚动；圆屏小于 20px 的辅助文字在部分表型上可能偏小。
+- 正文只提取纯文本段落，不渲染新闻图片/视频；以图片或视频为主的报道可能提示“未提取到更多正文，可能为图片或视频报道”。
 - 中新网与知乎日报为公开接口，接口格式、反爬策略或网络环境变化可能导致列表/正文拉取失败；已有列表缓存时会保留旧列表并提示，无缓存时显示失败与重试。
-- 1.0.1 的回归验证在 Node 冒烟（含严格 storage mock 与独立页面 VM 交接流程）及无头模拟器抓帧完成；**1.0.1 真机点击文章→详情→返回与真实联网仍待自行签名安装后复验**。
+- 1.0.2 的验证证据为 Node 冒烟（716 项）、无头模拟器 FIT + 466 圆屏抓帧与入口重定向实测；**GT 圆屏真机与 FIT 5 Pro 真机安装/联网体验仍待自行签名后复验**。
 - 本项目为个人非商用项目；新闻内容版权归原作者及来源所有，应用仅供个人阅读，不构成任何建议。
 
 ## 版本与作者
 
-- 版本：`轻鸿新闻 v1.0.1 (1001)`
+- 版本：`轻鸿新闻 v1.0.2 (1002)`
 - 包名：`com.liteharmony.news`
 - 作者：豚鼠

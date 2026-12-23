@@ -4,6 +4,11 @@
     background-color: #000000;
 }
 
+.stage {
+    width: 408px;
+    height: 480px;
+}
+
 .view {
     width: 408px;
     height: 480px;

@@ -1,4 +1,5 @@
 <stack class="root" onswipe="onSwipe" ontouchstart="onTouchStart" ontouchend="onTouchEnd">
+    <stack class="stage" if="{{ready}}">
     <stack class="view">
         <stack class="nav-hot" onclick="onBack">
             <stack class="nav-disc">
@@ -25,5 +26,6 @@
         <text class="line-author">作者：豚鼠</text>
         <text class="line-decl line-decl-1">内容版权归原作者及来源所有</text>
         <text class="line-decl line-decl-2">仅供个人阅读，不构成任何建议</text>
+    </stack>
     </stack>
 </stack>

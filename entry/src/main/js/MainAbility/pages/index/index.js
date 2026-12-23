@@ -3,6 +3,7 @@ import Feed from '../../common/feed.js';
 import Sources from '../../common/sources.js';
 import Session from '../../common/session.js';
 import Store from '../../common/store.js';
+import Layout from '../../common/layout.js';
 import Crown from '../../common/crown.js';
 import Screen from '../../common/screen.js';
 import Nav from '../../common/nav.js';
@@ -15,6 +16,7 @@ var IDLE_BG = '#1C1C1E';
 
 export default {
   data: {
+    ready: false,
     catName: '要闻',
     sourceName: '中国新闻网',
     rows: [],
@@ -42,6 +44,18 @@ export default {
     this._toastTimer = 0;
     this._lastSwipeAt = 0;
     this._state = Session.get();
+    this.ready = false;
+    Layout.init(function (profile) {
+      if (profile.round) {
+        // 圆屏设备首启进入 FIT 首页静态页：立即替换到圆屏专用首页目录
+        Nav.go(Nav.HOME);
+        return;
+      }
+      that.ready = true;
+      if (that._active) {
+        that.applyCrown();
+      }
+    });
     this._state.active = null;
     this._cat = Sources.find(this._state.catId || 'top');
     this.catName = this._cat.name;

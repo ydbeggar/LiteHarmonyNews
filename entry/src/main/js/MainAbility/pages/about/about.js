@@ -1,6 +1,7 @@
 import Store from '../../common/store.js';
 import Session from '../../common/session.js';
 import Screen from '../../common/screen.js';
+import Layout from '../../common/layout.js';
 import Nav from '../../common/nav.js';
 import Swipe from '../../common/swipe.js';
 
@@ -9,12 +10,13 @@ var IDLE_BG = '#1C1C1E';
 
 export default {
   data: {
+    ready: false,
     keepOn: true,
     onBg: ACTIVE_BG,
     onFg: '#FFFFFF',
     offBg: IDLE_BG,
     offFg: '#FFFFFF',
-    versionText: '轻鸿新闻 v1.0.1 (1001)'
+    versionText: '轻鸿新闻 v1.0.2 (1002)'
   },
 
   onInit() {
@@ -22,6 +24,10 @@ export default {
     this._active = false;
     this._touched = false;
     this._lastBackAt = 0;
+    this.ready = false;
+    Layout.init(function () {
+      that.ready = true;
+    });
     var st = Session.get();
     this.applyState(st.keepOn !== false);
     Store.loadKeepOn(function (on) {

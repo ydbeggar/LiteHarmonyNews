@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  构建后检查 HAP：BIN-only、3 页页面齐全、单页 JS 严格小于 48KB、无字节码、Lite 兼容性。
+  构建后检查 HAP：BIN-only、6 页（FIT 方屏 + GT 圆屏）页面齐全、API10/双形态筛选校验、单页 JS 严格小于 48KB、无字节码、Lite 兼容性。
 .DESCRIPTION
   由 tools/build.ps1 在 pack-app 之后调用；也可以手工：
     pwsh -File tools/verify-build.ps1
@@ -48,8 +48,11 @@ try {
     'assets/js/MainAbility/app.js',
     'assets/js/MainAbility/manifest.json',
     'assets/js/MainAbility/pages/index/index.js',
+    'assets/js/MainAbility/pages/index_r/index_r.js',
     'assets/js/MainAbility/pages/detail/detail.js',
+    'assets/js/MainAbility/pages/detail_r/detail_r.js',
     'assets/js/MainAbility/pages/about/about.js',
+    'assets/js/MainAbility/pages/about_r/about_r.js',
     'assets/js/MainAbility/common/ic_back.png.bin',
     'assets/js/MainAbility/common/ic_refresh.png.bin',
     'assets/js/MainAbility/common/ic_grid.png.bin',
@@ -63,6 +66,25 @@ try {
     }
   }
 
+  # API10 基线与 FIT/GT 双形态筛选（config.json 在 HAP 中）
+  $cfgEntry = $zip.GetEntry('config.json')
+  if ($null -ne $cfgEntry) {
+    $cfgReader = New-Object System.IO.StreamReader($cfgEntry.Open(), [System.Text.Encoding]::UTF8)
+    try { $cfgHap = $cfgReader.ReadToEnd() | ConvertFrom-Json } finally { $cfgReader.Dispose() }
+    $apiC = $cfgHap.app.apiVersion.compatible
+    $apiT = $cfgHap.app.apiVersion.target
+    if ($apiC -ne 40000010 -or $apiT -ne 40000010) {
+      Write-Host "API 基线(API20) 应为 40000010，实际 compatible=$apiC target=$apiT" -ForegroundColor Red
+      $fail += 1
+    }
+    $shapes = @($cfgHap.module.distroFilter.screenShape.value)
+    $wins = @($cfgHap.module.distroFilter.screenWindow.value)
+    foreach ($need in @('rect','circle')) { if ($shapes -notcontains $need) { Write-Host "distroFilter 缺少屏幕形态：$need" -ForegroundColor Red; $fail += 1 } }
+    foreach ($need in @('408*480','466*466')) { if ($wins -notcontains $need) { Write-Host "distroFilter 缺少分辨率：$need" -ForegroundColor Red; $fail += 1 } }
+    if ($cfgHap.app.version.code -ne 1002) { Write-Host "versionCode 应为 1002，实际 $($cfgHap.app.version.code)" -ForegroundColor Red; $fail += 1 }
+    $pagesCfg = @($cfgHap.module.js[0].pages)
+    if ($pagesCfg.Count -ne 6) { Write-Host "config pages 应为 6 页，实际 $($pagesCfg.Count)" -ForegroundColor Red; $fail += 1 }
+  }
   $indexEntry = $zip.GetEntry('assets/entry/resources.index')
   if ($null -eq $indexEntry) {
     Write-Host "缺少资源索引：assets/entry/resources.index" -ForegroundColor Red
@@ -86,8 +108,8 @@ try {
 
   # 官方错误码 34：单个 js 页面超过 48KB 会导致安装端转换 BC 失败，必须严格小于 48KB。
   $pageJs = @($entries.Keys | Where-Object { $_ -match '^assets/js/MainAbility/pages/.+\.js$' })
-  if ($pageJs.Count -ne 3) {
-    Write-Host "页面 JS 数量应为 3，实际 $($pageJs.Count)" -ForegroundColor Red
+  if ($pageJs.Count -ne 6) {
+    Write-Host "页面 JS 数量应为 6，实际 $($pageJs.Count)" -ForegroundColor Red
     $fail += 1
   }
   $over = @()
@@ -156,4 +178,4 @@ try {
 if ($fail -gt 0) {
   throw "构建检查失败（$fail 项）"
 }
-Write-Host "构建检查通过：BIN-only / 无字节码 / 3 页齐全 / 页面 JS < 48KB / Lite JS 无正则字面量与 ES6 语法" -ForegroundColor Green
+Write-Host "构建检查通过：BIN-only / 无字节码 / 6 页齐全 / API10 双形态 / 页面 JS < 48KB / Lite JS 无正则字面量与 ES6 语法" -ForegroundColor Green

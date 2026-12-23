@@ -1,0 +1,279 @@
+.root {
+    width: 466px;
+    height: 466px;
+    background-color: #000000;
+}
+
+.stage {
+    width: 466px;
+    height: 466px;
+}
+
+.view {
+    width: 466px;
+    height: 466px;
+    background-color: #000000;
+}
+
+.nav-hot {
+    background-color: transparent;
+    left: 96px;
+    top: 48px;
+    width: 68px;
+    height: 68px;
+}
+
+.nav-disc {
+    background-color: #1C1C1E;
+    background-color: rgba(255, 255, 255, 0.095);
+    border-width: 1px;
+    border-color: #2E2E33;
+    border-color: rgba(255, 255, 255, 0.14);
+    left: 5px;
+    top: 5px;
+    width: 58px;
+    height: 58px;
+    border-radius: 29px;
+}
+
+.nav-icon {
+    left: 12px;
+    top: 12px;
+    width: 34px;
+    height: 34px;
+}
+
+.nav-title {
+    color: #FFFFFF;
+    text-align: center;
+    left: 123px;
+    top: 58px;
+    width: 220px;
+    height: 44px;
+    font-size: 28px;
+    line-height: 44px;
+}
+
+.boot-text {
+    left: 83px;
+    top: 204px;
+    width: 300px;
+    height: 32px;
+    color: #8E8E93;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 24px;
+    line-height: 32px;
+    text-align: center;
+}
+
+.missing-box {
+    left: 83px;
+    top: 150px;
+    width: 300px;
+    height: 210px;
+    background-color: transparent;
+}
+
+.missing-title {
+    left: 0px;
+    top: 18px;
+    width: 300px;
+    height: 40px;
+    color: #FFFFFF;
+    font-size: 30px;
+    line-height: 40px;
+    text-align: center;
+}
+
+.missing-sub {
+    left: 0px;
+    top: 66px;
+    width: 300px;
+    height: 30px;
+    color: #B3B3B8;
+    font-size: 21px;
+    line-height: 30px;
+    text-align: center;
+}
+
+.missing-btn {
+    left: 20px;
+    top: 118px;
+    width: 260px;
+    height: 68px;
+    border-radius: 34px;
+    background-color: #0091FF;
+}
+
+.missing-btn-text {
+    left: 0px;
+    top: 18px;
+    width: 260px;
+    height: 32px;
+    color: #FFFFFF;
+    font-size: 24px;
+    line-height: 32px;
+    text-align: center;
+}
+
+.article-list {
+    left: 83px;
+    top: 128px;
+    width: 300px;
+    height: 280px;
+    background-color: transparent;
+}
+
+.block-item {
+    width: 300px;
+    background-color: transparent;
+}
+
+.row {
+    left: 0px;
+    top: 0px;
+    width: 300px;
+    background-color: transparent;
+}
+
+.head-box {
+    left: 0px;
+    top: 0px;
+    width: 300px;
+    background-color: transparent;
+}
+
+.kicker {
+    left: 0px;
+    top: 0px;
+    width: 300px;
+    height: 28px;
+    color: #0091FF;
+    font-size: 21px;
+    line-height: 28px;
+}
+
+.article-title {
+    left: 0px;
+    width: 300px;
+    color: #FFFFFF;
+    font-size: 30px;
+    line-height: 40px;
+}
+
+.article-meta {
+    left: 0px;
+    width: 300px;
+    height: 28px;
+    color: #8E8E93;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 21px;
+    line-height: 28px;
+}
+
+.summary-card {
+    left: 0px;
+    top: 0px;
+    width: 300px;
+    border-radius: 18px;
+    background-color: #141416;
+    background-color: rgba(255, 255, 255, 0.06);
+    border-width: 1px;
+    border-color: #2E2E33;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.summary-bar {
+    left: 0px;
+    top: 9px;
+    width: 3px;
+    height: 18px;
+    border-radius: 2px;
+    background-color: #0091FF;
+}
+
+.summary-text {
+    left: 16px;
+    top: 8px;
+    width: 268px;
+    color: #D1D1D6;
+    font-size: 24px;
+    line-height: 34px;
+}
+
+.loading-note {
+    left: 0px;
+    top: 22px;
+    width: 300px;
+    height: 32px;
+    color: #8E8E93;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 24px;
+    line-height: 32px;
+    text-align: center;
+}
+
+.error-note {
+    left: 0px;
+    top: 14px;
+    width: 300px;
+    color: #FF9F0A;
+    font-size: 22px;
+    line-height: 32px;
+    text-align: center;
+}
+
+.retry-btn {
+    left: 30px;
+    top: 0px;
+    width: 240px;
+    height: 64px;
+    border-radius: 32px;
+    background-color: #0091FF;
+}
+
+.retry-text {
+    left: 0px;
+    top: 16px;
+    width: 240px;
+    height: 32px;
+    color: #FFFFFF;
+    font-size: 24px;
+    line-height: 32px;
+    text-align: center;
+}
+
+.para-text {
+    left: 0px;
+    top: 0px;
+    width: 300px;
+    color: #F2F2F7;
+    font-size: 26px;
+    line-height: 38px;
+}
+
+.foot-text {
+    left: 0px;
+    top: 18px;
+    width: 300px;
+    height: 26px;
+    color: #8E8E93;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 20px;
+    line-height: 26px;
+    text-align: center;
+}
+
+.tail {
+    left: 0px;
+    top: 0px;
+    width: 300px;
+    height: 100px;
+}
+
+.shader {
+    left: 0px;
+    top: 376px;
+    width: 466px;
+    height: 32px;
+}

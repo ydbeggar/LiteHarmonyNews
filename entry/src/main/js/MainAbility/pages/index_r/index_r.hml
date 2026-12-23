@@ -1,0 +1,72 @@
+<stack class="root" onswipe="onSwipe" ontouchstart="onTouchStart" ontouchend="onTouchEnd">
+    <stack class="stage" if="{{ready}}">
+        <stack class="view">
+            <text class="nav-title">{{catName}}</text>
+
+            <stack class="corner corner-left" onclick="onOpenCats">
+                <stack class="corner-disc">
+                    <image class="corner-icon" src="/common/ic_grid.png"></image>
+                </stack>
+            </stack>
+            <stack class="corner corner-right" onclick="onRefresh">
+                <stack class="corner-disc">
+                    <image class="corner-icon" src="/common/ic_refresh.png"></image>
+                </stack>
+            </stack>
+
+            <list class="news-list" ref="homeList" id="homeList" rotationvibrate="true" if="{{hasRows}}">
+                <list-item class="news-item" for="{{(index, item) in rows}}" tid="id">
+                    <stack class="news-card" onclick="onOpen(index)">
+                        <text class="news-title">{{item.title}}</text>
+                        <text class="news-source">{{item.source}}</text>
+                        <text class="news-time">{{item.time}}</text>
+                    </stack>
+                </list-item>
+                <list-item class="tail-item">
+                    <div class="tail"></div>
+                </list-item>
+            </list>
+
+            <stack class="state-box" if="{{showLoading}}">
+                <text class="state-title">正在加载</text>
+                <text class="state-sub">{{loadingSub}}</text>
+                <text class="state-dots">· · ·</text>
+            </stack>
+
+            <stack class="state-box" if="{{showState}}">
+                <text class="state-title">{{stateTitle}}</text>
+                <text class="state-sub">{{stateSub}}</text>
+                <text class="state-note">{{stateNote}}</text>
+                <stack class="retry-btn" onclick="onRetry">
+                    <text class="retry-text">重新加载</text>
+                </stack>
+            </stack>
+
+            <image class="shader" src="/common/shader.png" if="{{hasRows}}"></image>
+
+            <stack class="toast" if="{{showToast}}">
+                <text class="toast-text">{{toastText}}</text>
+            </stack>
+        </stack>
+
+        <stack class="overlay" if="{{showCats}}">
+            <stack class="corner corner-left" onclick="onCloseCats">
+                <stack class="corner-disc">
+                    <image class="corner-icon" src="/common/ic_back.png"></image>
+                </stack>
+            </stack>
+            <text class="nav-title">栏目</text>
+            <stack class="corner corner-right" onclick="onAbout">
+                <stack class="corner-disc">
+                    <image class="corner-icon" src="/common/ic_info.png"></image>
+                </stack>
+            </stack>
+
+            <stack class="cat-cell" for="{{(index, cell) in catCells}}" style="left: {{cell.left}}px; top: {{cell.top}}px; background-color: {{cell.bg}};" onclick="onPickCat(index)">
+                <text class="cat-cell-text" style="color: {{cell.fg}};">{{cell.name}}</text>
+            </stack>
+
+            <text class="cat-foot">点按选择栏目 · 左右滑动切换</text>
+        </stack>
+    </stack>
+</stack>

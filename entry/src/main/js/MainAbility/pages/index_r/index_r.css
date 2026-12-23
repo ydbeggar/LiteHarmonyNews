@@ -1,0 +1,274 @@
+.root {
+    width: 466px;
+    height: 466px;
+    background-color: #000000;
+}
+
+.stage {
+    width: 466px;
+    height: 466px;
+}
+
+.view {
+    width: 466px;
+    height: 466px;
+    background-color: #000000;
+}
+
+.nav-title {
+    color: #FFFFFF;
+    text-align: center;
+    left: 153px;
+    top: 58px;
+    width: 160px;
+    height: 44px;
+    font-size: 32px;
+    line-height: 44px;
+}
+
+.corner {
+    left: 96px;
+    top: 48px;
+    width: 68px;
+    height: 68px;
+    background-color: transparent;
+}
+
+.corner-left {
+    left: 96px;
+}
+
+.corner-right {
+    left: 302px;
+}
+
+.corner-disc {
+    left: 5px;
+    top: 5px;
+    width: 58px;
+    height: 58px;
+    border-radius: 29px;
+    background-color: #1C1C1E;
+    background-color: rgba(255, 255, 255, 0.095);
+    border-width: 1px;
+    border-color: #2E2E33;
+    border-color: rgba(255, 255, 255, 0.14);
+}
+
+.corner-icon {
+    left: 12px;
+    top: 12px;
+    width: 34px;
+    height: 34px;
+}
+
+.news-list {
+    left: 63px;
+    top: 116px;
+    width: 340px;
+    height: 240px;
+    background-color: transparent;
+}
+
+.news-item {
+    width: 340px;
+    height: 112px;
+    background-color: transparent;
+}
+
+.news-card {
+    left: 0px;
+    top: 0px;
+    width: 340px;
+    height: 100px;
+    border-radius: 20px;
+    background-color: #1C1C1E;
+    border-width: 1px;
+    border-color: #2E2E33;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.news-title {
+    left: 18px;
+    top: 9px;
+    width: 304px;
+    height: 58px;
+    color: #FFFFFF;
+    font-size: 24px;
+    line-height: 29px;
+}
+
+.news-source {
+    left: 18px;
+    top: 72px;
+    width: 170px;
+    height: 26px;
+    color: #8E8E93;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 20px;
+    line-height: 26px;
+}
+
+.news-time {
+    left: 190px;
+    top: 72px;
+    width: 132px;
+    height: 26px;
+    color: #8E8E93;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 20px;
+    line-height: 26px;
+    text-align: right;
+}
+
+.tail-item {
+    width: 340px;
+    height: 100px;
+    background-color: transparent;
+}
+
+.tail {
+    width: 340px;
+    height: 100px;
+}
+
+.shader {
+    left: 0px;
+    top: 324px;
+    width: 466px;
+    height: 32px;
+}
+
+.state-box {
+    left: 83px;
+    top: 118px;
+    width: 300px;
+    height: 220px;
+    background-color: transparent;
+}
+
+.state-title {
+    left: 0px;
+    top: 22px;
+    width: 300px;
+    height: 40px;
+    color: #FFFFFF;
+    font-size: 30px;
+    line-height: 40px;
+    text-align: center;
+}
+
+.state-sub {
+    left: 0px;
+    top: 64px;
+    width: 300px;
+    height: 30px;
+    color: #B3B3B8;
+    font-size: 22px;
+    line-height: 30px;
+    text-align: center;
+}
+
+.state-dots {
+    left: 0px;
+    top: 98px;
+    width: 300px;
+    height: 34px;
+    color: #0091FF;
+    font-size: 26px;
+    line-height: 34px;
+    text-align: center;
+}
+
+.state-note {
+    left: 0px;
+    top: 98px;
+    width: 300px;
+    height: 27px;
+    color: #8E8E93;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 20px;
+    line-height: 27px;
+    text-align: center;
+}
+
+.retry-btn {
+    left: 20px;
+    top: 132px;
+    width: 260px;
+    height: 68px;
+    border-radius: 34px;
+    background-color: #0091FF;
+}
+
+.retry-text {
+    left: 0px;
+    top: 18px;
+    width: 260px;
+    height: 32px;
+    color: #FFFFFF;
+    font-size: 24px;
+    line-height: 32px;
+    text-align: center;
+}
+
+.toast {
+    left: 97px;
+    top: 338px;
+    width: 272px;
+    height: 44px;
+    border-radius: 22px;
+    background-color: #2C2C2E;
+    border-width: 1px;
+    border-color: #3A3A3C;
+}
+
+.toast-text {
+    left: 0px;
+    top: 9px;
+    width: 272px;
+    height: 26px;
+    color: #FFFFFF;
+    font-size: 20px;
+    line-height: 26px;
+    text-align: center;
+}
+
+.overlay {
+    left: 0px;
+    top: 0px;
+    width: 466px;
+    height: 466px;
+    background-color: #000000;
+}
+
+.cat-cell {
+    width: 100px;
+    height: 80px;
+    border-radius: 22px;
+    border-width: 1px;
+    border-color: #2E2E33;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.cat-cell-text {
+    left: 0px;
+    top: 23px;
+    width: 100px;
+    height: 34px;
+    font-size: 26px;
+    line-height: 34px;
+    text-align: center;
+}
+
+.cat-foot {
+    left: 93px;
+    top: 390px;
+    width: 280px;
+    height: 24px;
+    color: #8E8E93;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 18px;
+    line-height: 24px;
+    text-align: center;
+}
