@@ -1,0 +1,278 @@
+import Net from '../../common/net.js';
+import Article from '../../common/article.js';
+import Session from '../../common/session.js';
+import Store from '../../common/store.js';
+import Crown from '../../common/crown.js';
+import Nav from '../../common/nav.js';
+import Swipe from '../../common/swipe.js';
+import Util from '../../common/util.js';
+
+var TITLE_FS = 34;
+var TITLE_LH = 44;
+var SUMMARY_FS = 28;
+var SUMMARY_LH = 38;
+var BODY_FS = 30;
+var BODY_LH = 42;
+var NOTE_FS = 26;
+var NOTE_LH = 36;
+
+export default {
+  data: {
+    booting: true,
+    missing: false,
+    hasArticle: false,
+    navTitle: '轻鸿新闻',
+    title: '',
+    kicker: '',
+    metaText: '',
+    titleH: 44,
+    metaTop: 89,
+    headH: 134,
+    showSummary: false,
+    summaryText: '',
+    summaryH: 0,
+    summaryTH: 0,
+    loading: false,
+    showErrorNote: false,
+    errorNote: '',
+    errorTH: 36,
+    showRetry: false,
+    done: false,
+    footText: '',
+    blocks: []
+  },
+
+  onInit() {
+    var that = this;
+    this._active = false;
+    this._loading = false;
+    this._attempted = false;
+    this._reqSeq = 0;
+    this._article = null;
+    this._needLoad = true;
+    this._lastBackAt = 0;
+    var rec = Session.get().active;
+    if (rec) {
+      this.applyArticle(rec);
+      return;
+    }
+    Store.loadActive(function (saved) {
+      that.booting = false;
+      if (!saved) {
+        that.missing = true;
+        return;
+      }
+      that.applyArticle(saved);
+      if (that._active && that._needLoad && !that._attempted) {
+        that.startFetch();
+      }
+    });
+  },
+
+  onShow() {
+    this._active = true;
+    if (this.hasArticle && this._needLoad && !this._attempted && this._booted) {
+      this.startFetch();
+    }
+    this.applyCrown();
+  },
+
+  onHide() {
+    this._active = false;
+    this._reqSeq += 1;
+    this._loading = false;
+    Net.cancel();
+    Crown.cancel(this);
+  },
+
+  onDestroy() {
+    this.onHide();
+  },
+
+  applyCrown() {
+    Crown.applyLater(this, [['detailList', this.hasArticle && this.done]]);
+  },
+
+  applyArticle(rec) {
+    this._article = rec;
+    this.booting = false;
+    this.missing = false;
+    this._booted = true;
+    var title = Util.trim(rec.title || '');
+    var categoryName = Util.trim(rec.catName || '要闻');
+    var source = Util.trim(rec.source || '') || '资讯源';
+    var timeText = Util.trim(rec.timeText || '');
+    var titleWrap = Util.wrapText(title, TITLE_FS, 352, 0);
+    var titleH = titleWrap.lines * TITLE_LH;
+    var metaTop = 37 + titleH + 8;
+    this.navTitle = categoryName;
+    this.title = titleWrap.text;
+    this.kicker = categoryName;
+    this.metaText = source + (timeText ? ' · ' + timeText : '');
+    this.titleH = titleH;
+    this.metaTop = metaTop;
+    this.headH = metaTop + 29 + 16;
+    this.footText = '来源：' + source + ' · 全文完';
+    var summary = Util.trim(rec.summary || '');
+    this.summaryText = summary;
+    if (summary) {
+      var sWrap = Util.wrapText(summary, SUMMARY_FS, 316, 0);
+      this.summaryTH = sWrap.lines * SUMMARY_LH;
+      this.summaryH = this.summaryTH + 18;
+      this.summaryText = sWrap.text;
+    } else {
+      this.summaryTH = 0;
+      this.summaryH = 0;
+    }
+    this.hasArticle = true;
+    this.done = false;
+    this.loading = false;
+    this.showErrorNote = false;
+    this.showRetry = false;
+    this._needLoad = true;
+    if (rec.paras && rec.paras.length) {
+      this.finishRows(Article.buildRows(rec.paras, BODY_FS, BODY_LH, 352));
+      this._needLoad = false;
+      return;
+    }
+    this.showSummary = !!summary;
+    this.buildBlocks();
+    if (this._active && !this._attempted) {
+      this.startFetch();
+    }
+  },
+
+  buildBlocks() {
+    var out = [];
+    out.push({ id: 'head', kind: 'head', h: this.headH });
+    if (this.showSummary) {
+      out.push({ id: 'sum', kind: 'sum', h: this.summaryH || 66 });
+    }
+    if (this.loading) {
+      out.push({ id: 'load', kind: 'load', h: 92 });
+    }
+    if (this.showErrorNote) {
+      out.push({ id: 'error', kind: 'error', h: this.errorTH + 34 });
+    }
+    if (this.showRetry) {
+      out.push({ id: 'retry', kind: 'retry', h: 104 });
+    }
+    var rows = this._rows || [];
+    for (var i = 0; i < rows.length; i += 1) {
+      out.push({ id: 'p' + i, kind: 'para', t: rows[i].t, th: rows[i].th, h: rows[i].h });
+    }
+    if (this.done) {
+      out.push({ id: 'foot', kind: 'foot', h: 80 });
+    }
+    out.push({ id: 'tail', kind: 'tail', h: 110 });
+    this.blocks = out;
+  },
+
+  startFetch() {
+    var that = this;
+    if (!this._article || !this._active || this._loading) {
+      return;
+    }
+    var rec = this._article;
+    var seq = this._reqSeq + 1;
+    this._reqSeq = seq;
+    this._attempted = true;
+    this._loading = true;
+    this.loading = true;
+    this.done = false;
+    this.showErrorNote = false;
+    this.showRetry = false;
+    this.showSummary = !!this.summaryText;
+    this._rows = [];
+    this.buildBlocks();
+    this.applyCrown();
+    Net.cancel();
+    Net.request(rec.link, {
+      onSuccess: function (text) {
+        if (!that._active || seq !== that._reqSeq) {
+          return;
+        }
+        that._loading = false;
+        var result = Article.parse(rec.kind, text);
+        if (!result.rows || !result.rows.length) {
+          that.failArticle('noarticle');
+          return;
+        }
+        rec.paras = result.paras;
+        that.finishRows(result.rows);
+      },
+      onFail: function (reason) {
+        if (!that._active || seq !== that._reqSeq) {
+          return;
+        }
+        that._loading = false;
+        that.failArticle(reason);
+      }
+    }, 15000);
+  },
+
+  finishRows(rows) {
+    this._rows = rows || [];
+    this.loading = false;
+    this.done = true;
+    this.showSummary = false;
+    this.showErrorNote = false;
+    this.showRetry = false;
+    this._needLoad = false;
+    this.buildBlocks();
+    this.applyCrown();
+  },
+
+  failArticle(reason) {
+    this.loading = false;
+    this.done = false;
+    this._needLoad = true;
+    this.showSummary = !!this.summaryText;
+    this.showErrorNote = true;
+    this.showRetry = true;
+    if (reason === 'noarticle') {
+      this.errorNote = '未提取到更多正文，可能为图片或视频报道';
+    } else {
+      this.errorNote = '全文加载失败：' + Util.errorReason(reason);
+    }
+    var ew = Util.wrapText(this.errorNote, NOTE_FS, 352, 0);
+    this.errorNote = ew.text;
+    this.errorTH = ew.lines * NOTE_LH;
+    this.buildBlocks();
+    this.applyCrown();
+  },
+
+  onRetry() {
+    if (!this._article || this._loading) {
+      return;
+    }
+    this.startFetch();
+  },
+
+  onBack() {
+    var now = Date.now();
+    if (now - this._lastBackAt < 450) {
+      return;
+    }
+    this._lastBackAt = now;
+    this._active = false;
+    Net.cancel();
+    Nav.go(Nav.HOME);
+  },
+
+  onSwipe(event) {
+    if (Swipe.swipeDir(event) === 'right') {
+      this.onBack();
+    }
+  },
+
+  onTouchStart(event) {
+    Swipe.remember(this, event);
+  },
+
+  onTouchEnd(event) {
+    if (Swipe.take(this, event) === 'right') {
+      this.onBack();
+    }
+  }
+};

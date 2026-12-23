@@ -1,0 +1,10 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "LiteHarmonyNews Lite Wearable entry module",
+  "main": "",
+  "author": "豚鼠",
+  "license": "",
+  "dependencies": {
+  }
+}

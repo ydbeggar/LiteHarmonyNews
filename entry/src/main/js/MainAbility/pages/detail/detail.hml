@@ -1,0 +1,51 @@
+<stack class="root" onswipe="onSwipe" ontouchstart="onTouchStart" ontouchend="onTouchEnd">
+    <stack class="view">
+        <stack class="nav-hot" onclick="onBack">
+            <stack class="nav-disc">
+                <image class="nav-icon" src="/common/ic_back.png"></image>
+            </stack>
+        </stack>
+        <text class="nav-title">{{navTitle}}</text>
+
+        <text class="boot-text" if="{{booting}}">正在打开…</text>
+
+        <stack class="missing-box" if="{{missing}}">
+            <text class="missing-title">文章已失效</text>
+            <text class="missing-sub">请返回首页重新选择文章</text>
+            <stack class="missing-btn" onclick="onBack">
+                <text class="missing-btn-text">返回首页</text>
+            </stack>
+        </stack>
+
+        <list class="article-list" ref="detailList" id="detailList" rotationvibrate="true" if="{{hasArticle}}">
+            <list-item class="block-item" for="{{(index, item) in blocks}}" style="height: {{item.h}}px;" tid="id">
+                <stack class="row" style="height: {{item.h}}px;">
+                    <stack class="head-box" style="height: {{headH}}px;" if="{{item.kind === 'head'}}">
+                        <text class="kicker">{{kicker}}</text>
+                        <text class="article-title" style="top: 37px; height: {{titleH}}px;">{{title}}</text>
+                        <text class="article-meta" style="top: {{metaTop}}px;">{{metaText}}</text>
+                    </stack>
+
+                    <stack class="summary-card" style="height: {{summaryH}}px;" if="{{item.kind === 'sum'}}">
+                        <div class="summary-bar"></div>
+                        <text class="summary-text" style="height: {{summaryTH}}px;">{{summaryText}}</text>
+                    </stack>
+
+                    <text class="loading-note" if="{{item.kind === 'load'}}">正在加载全文…</text>
+
+                    <text class="error-note" style="height: {{errorTH}}px;" if="{{item.kind === 'error'}}">{{errorNote}}</text>
+
+                    <stack class="retry-btn" if="{{item.kind === 'retry'}}" onclick="onRetry">
+                        <text class="retry-text">重新加载</text>
+                    </stack>
+
+                    <text class="para-text" style="height: {{item.th}}px;" if="{{item.kind === 'para'}}">{{item.t}}</text>
+
+                    <text class="foot-text" if="{{item.kind === 'foot'}}">{{footText}}</text>
+
+                    <div class="tail" if="{{item.kind === 'tail'}}"></div>
+                </stack>
+            </list-item>
+        </list>
+    </stack>
+</stack>

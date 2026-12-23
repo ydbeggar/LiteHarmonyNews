@@ -1,0 +1,29 @@
+<stack class="root" onswipe="onSwipe" ontouchstart="onTouchStart" ontouchend="onTouchEnd">
+    <stack class="view">
+        <stack class="nav-hot" onclick="onBack">
+            <stack class="nav-disc">
+                <image class="nav-icon" src="/common/ic_back.png"></image>
+            </stack>
+        </stack>
+        <text class="nav-title">关于</text>
+
+        <text class="row-label">屏幕常亮</text>
+        <stack class="seg-btn" style="background-color: {{onBg}};" onclick="onKeepOn">
+            <text class="seg-text">开启</text>
+        </stack>
+        <stack class="seg-btn seg-off" style="background-color: {{offBg}};" onclick="onKeepOff">
+            <text class="seg-text">关闭</text>
+        </stack>
+
+        <stack class="source-card">
+            <text class="source-kicker">资讯来源</text>
+            <text class="source-line source-line-1">中国新闻网 RSS</text>
+            <text class="source-line source-line-2">知乎日报 API</text>
+        </stack>
+
+        <text class="line-version">{{versionText}}</text>
+        <text class="line-author">作者：豚鼠</text>
+        <text class="line-decl line-decl-1">内容版权归原作者及来源所有</text>
+        <text class="line-decl line-decl-2">仅供个人阅读，不构成任何建议</text>
+    </stack>
+</stack>

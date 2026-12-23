@@ -1,0 +1,269 @@
+.root {
+    width: 408px;
+    height: 480px;
+    background-color: #000000;
+}
+
+.view {
+    width: 408px;
+    height: 480px;
+    background-color: #000000;
+}
+
+.nav-title {
+    color: #FFFFFF;
+    text-align: center;
+    left: 106px;
+    top: 30px;
+    width: 196px;
+    height: 46px;
+    font-size: 38px;
+    line-height: 46px;
+}
+
+.corner {
+    left: 21px;
+    top: 15px;
+    width: 84px;
+    height: 84px;
+    background-color: transparent;
+}
+
+.corner-left {
+    left: 21px;
+}
+
+.corner-right {
+    left: 303px;
+}
+
+.corner-disc {
+    left: 7px;
+    top: 7px;
+    width: 70px;
+    height: 70px;
+    border-radius: 35px;
+    background-color: #1C1C1E;
+    background-color: rgba(255, 255, 255, 0.095);
+    border-width: 1px;
+    border-color: #2E2E33;
+    border-color: rgba(255, 255, 255, 0.14);
+}
+
+.corner-icon {
+    left: 15px;
+    top: 15px;
+    width: 40px;
+    height: 40px;
+}
+
+.news-list {
+    left: 28px;
+    top: 100px;
+    width: 352px;
+    height: 356px;
+    background-color: transparent;
+}
+
+.news-item {
+    width: 352px;
+    height: 132px;
+    background-color: transparent;
+}
+
+.news-card {
+    left: 0px;
+    top: 0px;
+    width: 352px;
+    height: 124px;
+    border-radius: 24px;
+    background-color: #1C1C1E;
+    border-width: 1px;
+    border-color: #2E2E33;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.news-title {
+    left: 20px;
+    top: 11px;
+    width: 312px;
+    height: 68px;
+    color: #FFFFFF;
+    font-size: 28px;
+    line-height: 34px;
+}
+
+.news-source {
+    left: 20px;
+    top: 88px;
+    width: 176px;
+    height: 29px;
+    color: #8E8E93;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 23px;
+    line-height: 29px;
+}
+
+.news-time {
+    left: 196px;
+    top: 88px;
+    width: 136px;
+    height: 29px;
+    color: #8E8E93;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 23px;
+    line-height: 29px;
+    text-align: right;
+}
+
+.tail-item {
+    width: 352px;
+    height: 120px;
+    background-color: transparent;
+}
+
+.tail {
+    width: 352px;
+    height: 120px;
+}
+
+.shader {
+    left: 0px;
+    top: 408px;
+    width: 408px;
+    height: 48px;
+}
+
+.state-box {
+    left: 28px;
+    top: 148px;
+    width: 352px;
+    height: 244px;
+    background-color: transparent;
+}
+
+.state-title {
+    left: 0px;
+    top: 26px;
+    width: 352px;
+    height: 44px;
+    color: #FFFFFF;
+    font-size: 34px;
+    line-height: 44px;
+    text-align: center;
+}
+
+.state-sub {
+    left: 0px;
+    top: 80px;
+    width: 352px;
+    height: 32px;
+    color: #B3B3B8;
+    font-size: 24px;
+    line-height: 32px;
+    text-align: center;
+}
+
+.state-dots {
+    left: 0px;
+    top: 124px;
+    width: 352px;
+    height: 36px;
+    color: #0091FF;
+    font-size: 30px;
+    line-height: 36px;
+    text-align: center;
+}
+
+.state-note {
+    left: 0px;
+    top: 114px;
+    width: 352px;
+    height: 29px;
+    color: #8E8E93;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 23px;
+    line-height: 29px;
+    text-align: center;
+}
+
+.retry-btn {
+    left: 0px;
+    top: 152px;
+    width: 352px;
+    height: 84px;
+    border-radius: 42px;
+    background-color: #0091FF;
+}
+
+.retry-text {
+    left: 0px;
+    top: 23px;
+    width: 352px;
+    height: 38px;
+    color: #FFFFFF;
+    font-size: 30px;
+    line-height: 38px;
+    text-align: center;
+}
+
+.toast {
+    left: 68px;
+    top: 384px;
+    width: 272px;
+    height: 48px;
+    border-radius: 24px;
+    background-color: #2C2C2E;
+    border-width: 1px;
+    border-color: #3A3A3C;
+}
+
+.toast-text {
+    left: 0px;
+    top: 9px;
+    width: 272px;
+    height: 29px;
+    color: #FFFFFF;
+    font-size: 23px;
+    line-height: 29px;
+    text-align: center;
+}
+
+.overlay {
+    left: 0px;
+    top: 0px;
+    width: 408px;
+    height: 480px;
+    background-color: #000000;
+}
+
+.cat-cell {
+    width: 112px;
+    height: 92px;
+    border-radius: 24px;
+    border-width: 1px;
+    border-color: #2E2E33;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.cat-cell-text {
+    left: 0px;
+    top: 28px;
+    width: 112px;
+    height: 36px;
+    font-size: 28px;
+    line-height: 36px;
+    text-align: center;
+}
+
+.cat-foot {
+    left: 28px;
+    top: 404px;
+    width: 352px;
+    height: 29px;
+    color: #8E8E93;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 23px;
+    line-height: 29px;
+    text-align: center;
+}

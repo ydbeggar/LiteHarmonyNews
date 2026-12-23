@@ -1,0 +1,8 @@
+{
+  "modelVersion": "5.0.0",
+  "description": "Apple watchOS style news reader for HUAWEI WATCH FIT 5 Pro",
+  "dependencies": {
+  },
+  "devDependencies": {
+  }
+}

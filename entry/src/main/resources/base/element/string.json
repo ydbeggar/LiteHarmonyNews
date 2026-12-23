@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "MainAbility_desc",
+      "value": "轻鸿新闻"
+    },
+    {
+      "name": "MainAbility_label",
+      "value": "轻鸿新闻"
+    },
+    {
+      "name": "app_name",
+      "value": "轻鸿新闻"
+    },
+    {
+      "name": "app_desc",
+      "value": "手表查看日常新闻与栏目分类"
+    },
+    {
+      "name": "reqPermissions",
+      "value": "获取新闻栏目与正文内容"
+    }
+  ]
+}
