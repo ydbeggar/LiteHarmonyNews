@@ -3,8 +3,8 @@
     "bundleName": "com.liteharmony.news",
     "vendor": "liteharmony",
     "version": {
-      "code": 1000,
-      "name": "1.0.0"
+      "code": 1001,
+      "name": "1.0.1"
     },
     "apiVersion": {
       "compatible": 60100023,

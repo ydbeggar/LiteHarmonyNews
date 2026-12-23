@@ -34,6 +34,23 @@ function read(file) {
 function fixture(name) {
   return read(path.join(FIXDIR, name));
 }
+function utf8Bytes(text) {
+  return Buffer.byteLength(String(text), 'utf8');
+}
+function validStorageKey(key) {
+  const s = String(key || '');
+  if (!s || s.length > 32) {
+    return false;
+  }
+  const bad = '\\/"*+,:;<=>?[]|';
+  for (let i = 0; i < s.length; i += 1) {
+    const code = s.charCodeAt(i);
+    if (code < 32 || code === 127 || bad.indexOf(s.charAt(i)) >= 0) {
+      return false;
+    }
+  }
+  return true;
+}
 
 // ------------------------------------------------------------------ 沙箱环境
 function createEnv() {
@@ -85,9 +102,22 @@ function createEnv() {
       }
     },
     set: function (opts) {
-      env.storage.setCalls.push({ key: opts.key, value: opts.value });
+      // 按 HarmonyOS @system.storage 规范校验：key <= 32 字符且无禁用字符，value UTF-8 < 128 字节
+      const value = opts.value === null || opts.value === undefined ? '' : String(opts.value);
+      const valid = validStorageKey(opts.key) && utf8Bytes(value) < 128;
+      env.storage.setCalls.push({ key: opts.key, value: value, valid: valid });
+      if (!valid) {
+        if (env.storage.auto) {
+          if (typeof opts.fail === 'function') {
+            opts.fail({ data: 'storage limit' });
+          }
+        } else {
+          env.storage.pending.push({ type: 'set', opts: opts, invalid: true });
+        }
+        return;
+      }
       if (env.storage.auto) {
-        env.storage.data[opts.key] = opts.value;
+        env.storage.data[opts.key] = value;
         if (typeof opts.success === 'function') {
           opts.success();
         }
@@ -246,8 +276,8 @@ section('项目配置与元数据');
 const config = JSON.parse(read(path.join(ROOT, 'entry/src/main/config.json')));
 eq('bundleName', config.app.bundleName, 'com.liteharmony.news');
 eq('vendor', config.app.vendor, 'liteharmony');
-eq('version.name', config.app.version.name, '1.0.0');
-eq('version.code', config.app.version.code, 1000);
+eq('version.name', config.app.version.name, '1.0.1');
+eq('version.code', config.app.version.code, 1001);
 eq('apiVersion.compatible', config.app.apiVersion.compatible, 60100023);
 eq('apiVersion.target', config.app.apiVersion.target, 60100023);
 ok('deviceType 仅 liteWearable', Array.isArray(config.module.deviceType) && config.module.deviceType.length === 1 && config.module.deviceType[0] === 'liteWearable');
@@ -273,7 +303,7 @@ for (const cname of ['start_window_background', 'page_bg', 'page_fg']) {
 }
 const appJson5 = read(path.join(ROOT, 'AppScope/app.json5'));
 ok('app.json5 含新包名', appJson5.indexOf('com.liteharmony.news') >= 0);
-ok('app.json5 含 1.0.0/1000', appJson5.indexOf('1.0.0') >= 0 && appJson5.indexOf('1000') >= 0);
+ok('app.json5 含 1.0.1/1001', appJson5.indexOf('1.0.1') >= 0 && appJson5.indexOf('1001') >= 0);
 
 // ================================================================== 静态界面
 section('Skill 界面静态约束');
@@ -394,7 +424,7 @@ for (const name of pageNames) {
   ok('about 底部声明水平居中', ['line-version', 'line-author'].every(function (c) { return cssProp(cssBlock(css, c), 'text-align') === 'center'; }) && cssProp(declBase, 'text-align') === 'center');
   ok('about HML 文案完整', hmls.about.indexOf('中国新闻网 RSS') >= 0 && hmls.about.indexOf('知乎日报 API') >= 0 && hmls.about.indexOf('作者：豚鼠') >= 0 && hmls.about.indexOf('内容版权归原作者及来源所有') >= 0 && hmls.about.indexOf('仅供个人阅读，不构成任何建议') >= 0);
   ok('about HML 绑定版本与开关', /\{\{versionText\}\}/.test(hmls.about) && /onclick="onKeepOn"/.test(hmls.about) && /onclick="onKeepOff"/.test(hmls.about) && /onclick="onBack"/.test(hmls.about));
-  ok('about JS 版本号 1.0.0 (1000)', read(path.join(JSDIR, 'pages/about/about.js')).indexOf('轻鸿新闻 v1.0.0 (1000)') >= 0);
+  ok('about JS 版本号 1.0.1 (1001)', read(path.join(JSDIR, 'pages/about/about.js')).indexOf('轻鸿新闻 v1.0.1 (1001)') >= 0);
 }
 
 // 图标与 PNG 尺寸
@@ -654,6 +684,10 @@ section('正文提取与段落排版 article');
   eq('中新网长文 rows 数', r1.rows.length, 11);
   eq('中新网长文首段', r1.paras[0].indexOf('中新网上海12月23日电') === 0 && r1.paras[0].indexOf('李姝徵') > 0, true);
   ok('中新网长文尾段真实', r1.paras[r1.paras.length - 1].indexOf('青浦警方') > 0);
+  eq('中新网长文提取 h1 标题', r1.title, '4家公司融资4700余万元经营网约车 背后竟是同一伙人');
+  eq('extractTitle 去 title 后缀', A.extractTitle('rss', '<html><head><title>测试标题-中新网</title></head></html>'), '测试标题');
+  eq('extractTitle 优先 h1 标签', A.extractTitle('rss', '<title>网页标题-中新网</title><h1 class="t"><b>正文</b>标题</h1>'), '正文标题');
+  eq('extractTitle 无标题返回空', A.extractTitle('rss', '<html><body>无标题</body></html>'), '');
   ok('中新网长文无编辑尾巴', r1.paras.every(function (p) { return p.indexOf('责任编辑') < 0 && p.indexOf('【编辑') < 0 && p.indexOf('（完）') < 0; }));
   const visibleLen = function (s) { return s.split('\n').join('').length; };
   const CLOSERS = '，。！？；：、）》」』】”’';
@@ -677,6 +711,7 @@ section('正文提取与段落排版 article');
   eq('知乎文章段落数', r3.paras.length, 17);
   eq('知乎文章 rows 数', r3.rows.length, 22);
   eq('知乎文章首段', r3.paras[0], '宁南左侯，太极生二姨');
+  eq('知乎文章提取 JSON 标题', r3.title, '古建筑上一排小动物和各种脊兽，都是什么？用来做什么的？');
   ok('知乎文章尾段真实', r3.paras[r3.paras.length - 1].indexOf('硬核') >= 0);
   ok('知乎文章无查看原文/链接文字', r3.paras.every(function (p) { return p !== '查看知乎原文' && p !== '查看原文' && p.indexOf('查看知乎原文') < 0; }));
   ok('知乎文章 rows 结构', r3.rows.every(function (row) {
@@ -718,49 +753,73 @@ section('本地存储与内存会话 store/session');
   Session.reset();
   eq('Session reset 清空缓存', Object.keys(Session.get().cache).length + ':' + Session.get().catId, '0:top');
 
-  const rawItems = [];
-  for (let i = 0; i < 20; i += 1) {
-    rawItems.push({ id: 'id' + i, title: '标题' + i + 'x'.repeat(200), link: 'https://example.com/' + i + 'y'.repeat(250), summary: 's'.repeat(250), timeText: 't'.repeat(40), source: 'src'.repeat(20) });
-  }
-  const compact = Store.compactItems(rawItems);
-  eq('compactItems 截断 15 条', compact.length, 15);
-  ok('compactItems 字段裁剪', compact[0].title.length === 120 && compact[0].link.length === 180 && compact[0].summary.length === 180 && compact[0].timeText.length === 24 && compact[0].source.length === 24);
-  const invalid = Store.compactItems([null, {}, { id: 'a', title: 't', link: 'ftp://x' }, { id: '', title: 't', link: 'https://x' }, { id: 'ok', title: '有效', link: 'https://valid/1' }]);
-  eq('compactItems 过滤无效', invalid.length + ':' + invalid[0].id, '1:ok');
-  eq('compactItems 空', Store.compactItems(null).length, 0);
-
+  eq('Store utf8Len 中文 3 字节', Store.utf8Len('中新网'), 9);
   let doneHome = null;
-  Store.saveHome('sports', rawItems, function (okSaved) { doneHome = okSaved; });
+  Store.saveHome('sports', [], function (okSaved) { doneHome = okSaved; });
   eq('saveHome 回调成功', doneHome, true);
-  eq('saveHome 写 ns_home', typeof env.storage.data.ns_home, 'string');
-  const savedHome = JSON.parse(env.storage.data.ns_home);
-  eq('saveHome 存储栏目', savedHome.cat, 'sports');
-  eq('saveHome 存储 15 条', savedHome.items.length, 15);
+  eq('saveHome 只写短栏目', env.storage.data.ns_home, 'sports');
+  ok('saveHome 值 <128 字节', utf8Bytes(env.storage.data.ns_home) < 128);
   let loadedHome = null;
   Store.loadHome(function (v) { loadedHome = v; });
-  eq('loadHome 栏目', loadedHome.cat, 'sports');
-  eq('loadHome 条数 15', loadedHome.items.length, 15);
-  eq('loadHome 字段保留', loadedHome.items[0].title.substring(0, 2), '标题');
+  eq('loadHome 恢复栏目', loadedHome.cat, 'sports');
+  eq('loadHome 不再返回列表缓存', loadedHome.items.length, 0);
+  env.storage.data.ns_home = 'not-a-cat';
+  Store.loadHome(function (v) { loadedHome = v; });
+  eq('loadHome 非法栏目回退要闻', loadedHome.cat, 'top');
 
   const rec = {
     id: 'z9794861', title: '古建筑脊兽', link: 'https://news-at.zhihu.com/api/4/news/9794861',
     summary: '摘要', timeText: '12-23 07:00', source: '知乎日报', kind: 'zhihu', catId: 'zhihu', catName: '知乎',
     paras: ['预置段落一', '预置段落二']
   };
+  env.storage.setCalls = [];
   let activeSaved = null;
   Store.saveActive(rec, function (okSaved) { activeSaved = okSaved; });
   eq('saveActive 回调成功', activeSaved, true);
-  const rawActive = env.storage.data.ns_active;
-  ok('saveActive 不落盘 paras', rawActive.indexOf('paras') < 0 && rawActive.indexOf('预置段落') < 0);
+  const rawActive = env.storage.data.nsA0;
+  ok('saveActive 写紧凑单块', typeof rawActive === 'string' && rawActive.indexOf('1|0|z|zhihu|12-23 07:00|https://news-at.zhihu.com/api/4/news/9794861') === 0, rawActive);
+  ok('saveActive 紧凑串不含标题/摘要/段落', rawActive.indexOf('古建筑') < 0 && rawActive.indexOf('摘要') < 0 && rawActive.indexOf('预置段落') < 0);
+  eq('saveActive 标题独立短键', env.storage.data.ns_t0, '古建筑脊兽');
+  ok('saveActive 全部值 <128 字节', env.storage.setCalls.every(function (c) { return c.valid && utf8Bytes(c.value) < 128; }) && env.storage.setCalls.length === 2, JSON.stringify(env.storage.setCalls));
   const loadedActive = { v: null };
   Store.loadActive(function (v) { loadedActive.v = v; });
-  ok('loadActive 还原字段', loadedActive.v.id === rec.id && loadedActive.v.kind === 'zhihu' && loadedActive.v.catId === 'zhihu' && loadedActive.v.catName === '知乎' && loadedActive.v.source === '知乎日报');
-  ok('loadActive 无 paras', loadedActive.v.paras === undefined);
+  ok('loadActive 还原字段', loadedActive.v.id === rec.link && loadedActive.v.title === '古建筑脊兽' && loadedActive.v.kind === 'zhihu' && loadedActive.v.catId === 'zhihu' && loadedActive.v.catName === '知乎' && loadedActive.v.source === '知乎日报' && loadedActive.v.timeText === '12-23 07:00');
+  ok('loadActive 无摘要与 paras', loadedActive.v.summary === '' && loadedActive.v.paras === undefined);
+
+  // 超长中文标题只写入 <128 字节的短标题；链接超长时自动分块
+  const longRec = {
+    title: '一二三四五六七八九十'.repeat(4) + '标题后半段用于验证截断省略号',
+    link: 'https://example.com/' + 'a'.repeat(180),
+    timeText: '12-23 10:00', source: '中国新闻网', kind: 'rss', catId: 'top', catName: '要闻'
+  };
+  env.storage.setCalls = [];
+  let longSaved = null;
+  Store.saveActive(longRec, function (okSaved) { longSaved = okSaved; });
+  eq('长链接分块保存成功', longSaved, true);
+  ok('长链接活跃记录分两块', env.storage.data.nsA0.indexOf('2|0|') === 0 && typeof env.storage.data.nsA1 === 'string' && env.storage.data.nsA1.indexOf('2|1|') === 0, env.storage.data.nsA0 + ' / ' + env.storage.data.nsA1);
+  ok('长标题短键 <128 字节并带省略号', utf8Bytes(env.storage.data.ns_t0) < 128 && env.storage.data.ns_t0.slice(-1) === '…', env.storage.data.ns_t0);
+  ok('分块与裁剪写入全部 <128 字节', env.storage.setCalls.every(function (c) { return c.valid && utf8Bytes(c.value) < 128; }));
+  let longLoaded = null;
+  Store.loadActive(function (v) { longLoaded = v; });
+  ok('loadActive 合并分块', longLoaded && longLoaded.link === longRec.link.substring(0, 180) && longLoaded.title.indexOf('一二三') === 0 && longLoaded.title.slice(-1) === '…', longLoaded && longLoaded.link);
+  eq('loadActive 分块栏目字段', longLoaded.catName + ':' + longLoaded.kind + ':' + longLoaded.source, '要闻:rss:中国新闻网');
+
   Store.saveActive({ id: 'bad' }, function () {});
-  eq('saveActive 无效记录清空', env.storage.data.ns_active, '');
+  eq('saveActive 无效记录清空活跃键', env.storage.data.nsA0 + ':' + env.storage.data.ns_t0, ':');
   let loadedNull = 'x';
   Store.loadActive(function (v) { loadedNull = v; });
   eq('loadActive 空返回 null', loadedNull, null);
+
+  // 模拟真机 @system.storage 拒绝 128 字节及非法键
+  let rejected = null;
+  env.storage.set({ key: 'ns_big', value: 'a'.repeat(128), success: function () { rejected = 'ok'; }, fail: function () { rejected = 'fail'; } });
+  eq('storage mock 拒绝 128 字节值', rejected, 'fail');
+  rejected = null;
+  env.storage.set({ key: 'ns_big', value: '中'.repeat(43), success: function () { rejected = 'ok'; }, fail: function () { rejected = 'fail'; } });
+  eq('storage mock 按 UTF-8 拒绝 129 字节值', rejected, 'fail');
+  rejected = null;
+  env.storage.set({ key: 'bad:key', value: '1', success: function () { rejected = 'ok'; }, fail: function () { rejected = 'fail'; } });
+  eq('storage mock 拒绝非法键', rejected, 'fail');
 
   let keepLoaded = null;
   Store.loadKeepOn(function (v) { keepLoaded = v; });
@@ -794,7 +853,6 @@ section('本地存储与内存会话 store/session');
   env.advance(600);
   eq('loadKeepOn 超时回退开启', keep, true);
 }
-
 section('网络封装 net');
 {
   const env = createEnv();
@@ -951,9 +1009,8 @@ section('首页逻辑 pages/index');
   }));
   ok('首页至少一条标题带省略号', vm.rows.some(function (r) { return r.title.indexOf('…') > 0; }));
   ok('首页缓存写入内存', global.__nsState.cache.top.items.length === 30 && global.__nsState.cache.top.loaded === true && global.__nsState.cache.top.at > 0);
-  const savedHome = JSON.parse(env.storage.data.ns_home);
-  eq('首页本地缓存最多 15 条', savedHome.items.length, 15);
-  eq('首页本地缓存栏目', savedHome.cat, 'top');
+  eq('首页仅持久化短栏目', env.storage.data.ns_home, 'top');
+  ok('首页栏目存储值 <128 字节', utf8Bytes(env.storage.data.ns_home) < 128);
   eq('首页列表获焦', lastFocus(env, 'homeList'), true);
   eq('首页首屏无 toast', vm.showToast, false);
   eq('首页未自动跳转', env.router.calls.length, 0);
@@ -975,9 +1032,11 @@ section('首页逻辑 pages/index');
   eq('首页点击 active 字段', global.__nsState.active.catId + ':' + global.__nsState.active.kind + ':' + global.__nsState.active.source, 'top:rss:中国新闻网');
   eq('首页点击跳转详情', env.router.calls[env.router.calls.length - 1], 'pages/detail/detail');
   eq('首页跳转只调用一次', env.router.calls.length, 1);
-  ok('首页 active 已持久化', JSON.parse(env.storage.data.ns_active).title.indexOf('中国环境记协主席刘友宾') === 0);
+  ok('首页 active 紧凑串已持久化', env.storage.data.nsA0.indexOf('1|0|r|top|12-23 22:03|https://www.chinanews.com.cn/') === 0, env.storage.data.nsA0);
+  ok('首页标题写入短键', utf8Bytes(env.storage.data.ns_t0) < 128 && env.storage.data.ns_t0.indexOf('中国环境记协主席刘友宾') === 0, env.storage.data.ns_t0);
+  ok('首页全部存储写入满足限制', env.storage.setCalls.every(function (c) { return c.valid && utf8Bytes(c.value) < 128; }));
   env.advance(300);
-  eq('首页跳转兜底定时器不重复跳转', env.router.calls.length, 1);
+  eq('首页异步等待后只跳转一次', env.router.calls.length, 1);
 
   // 栏目覆盖层
   vm.onHide();
@@ -999,7 +1058,7 @@ section('首页逻辑 pages/index');
   ok('体育无缓存先显示加载态', vm2.showLoading === true && vm2.hasRows === false);
   env.respond(fixture('feed_sports.xml'));
   eq('体育 30 条', vm2.rows.length, 30);
-  eq('体育缓存与本地存储更新', global.__nsState.cache.sports.items.length + ':' + JSON.parse(env.storage.data.ns_home).cat, '30:sports');
+  eq('体育缓存与本地存储更新', global.__nsState.cache.sports.items.length + ':' + env.storage.data.ns_home, '30:sports');
   eq('体育栏目格高亮', vm2.catCells[4].bg + ':' + vm2.catCells[0].bg, '#0091FF:#1C1C1E');
 
   // 左滑切下一个栏目（文化），右滑回体育命中缓存但后台刷新失败保留缓存
@@ -1053,26 +1112,48 @@ section('首页逻辑 pages/index');
   vm.onHide();
 }
 {
-  // 冷启动从本地存储恢复上次栏目与缓存，再后台刷新；失败保留缓存
+  // 冷启动只恢复上次栏目（不持久化大列表），随后重新请求；失败显示失败态
   const env = createEnv();
   freshState();
-  const Store = env.loadCommon('store.js');
-  const rec = [
-    { id: 'a1', title: '缓存标题一', link: 'https://www.chinanews.com.cn/a1.shtml', summary: '摘要', timeText: '12-23 10:00', source: '中国新闻网' },
-    { id: 'a2', title: '缓存标题二', link: 'https://www.chinanews.com.cn/a2.shtml', summary: '', timeText: '12-23 09:00', source: '中国新闻网' }
-  ];
-  env.storage.data.ns_home = JSON.stringify({ cat: 'finance', items: rec });
+  env.storage.data.ns_home = 'finance';
   const vm = env.page('pages/index/index.js');
   vm.onInit();
   eq('冷启动恢复栏目财经', vm.catName, '财经');
-  eq('冷启动即显示缓存 2 条', vm.hasRows + ':' + vm.rows.length + ':' + vm.rows[0].title, 'true:2:缓存标题一');
+  eq('冷启动未加载大缓存进入加载态', vm.hasRows + ':' + vm.showLoading, 'false:true');
   vm.onShow();
-  eq('冷启动后台刷新财经', env.fetchMod.calls[env.fetchMod.calls.length - 1].url, 'https://www.chinanews.com.cn/rss/finance.xml');
+  eq('冷启动请求财经', env.fetchMod.calls[env.fetchMod.calls.length - 1].url, 'https://www.chinanews.com.cn/rss/finance.xml');
   env.respondFail(5);
-  ok('冷启动刷新失败保留缓存并提示', vm.hasRows === true && vm.rows.length === 2 && vm.showToast === true && vm.showState === false);
+  ok('冷启动无缓存失败显示失败态', vm.showState === true && vm.hasRows === false && vm.stateSub === '网络不可用，请稍后重试');
   vm.onHide();
 }
 {
+  // 写入交接失败时不跳转详情，允许重试
+  const env = createEnv();
+  freshState();
+  const vm = env.page('pages/index/index.js');
+  vm.onInit();
+  vm.onShow();
+  env.respond(fixture('feed_top.xml'));
+  const origSet = env.storage.set;
+  let reject = true;
+  env.storage.set = function (opts) {
+    if (reject) {
+      if (typeof opts.fail === 'function') {
+        opts.fail({ data: 'write failed' });
+      }
+      return;
+    }
+    origSet(opts);
+  };
+  vm.onOpen(0);
+  eq('交接写入失败不跳转', env.router.calls.length, 0);
+  eq('交接写入失败恢复可点击', vm._opening, false);
+  eq('交接写入失败提示', vm.showToast + ':' + vm.toastText, 'true:打开失败，请重试');
+  reject = false;
+  vm.onOpen(0);
+  eq('交接重试后成功跳转', env.router.calls[env.router.calls.length - 1], 'pages/detail/detail');
+  vm.onHide();
+}{
   // 存储回调永不返回时 600ms 超时仍能进入加载与请求
   const env = createEnv();
   freshState();
@@ -1254,17 +1335,88 @@ function activeState(rec) {
   vm.onHide();
 }
 {
-  // 无 Session 时从存储恢复；存储也无 -> 文章失效
+  // 无 Session 时从存储恢复（真机多页独立 VM 场景）；正文返回后标题更新为页面真实标题
   const env = createEnv();
   freshState();
-  env.storage.data.ns_active = JSON.stringify(sampleRec);
+  const Store = env.loadCommon('store.js');
+  const U = env.loadCommon('util.js');
+  let savedOk = null;
+  Store.saveActive(sampleRec, function (ok) { savedOk = ok; });
+  eq('详情夹具短记录保存成功', savedOk, true);
+  freshState();
   const vm = env.page('pages/detail/detail.js');
   vm.onInit();
   ok('存储恢复文章', vm.booting === false && vm.hasArticle === true && vm.title === sampleRec.title && vm.missing === false);
+  eq('存储恢复不显示摘要卡', vm.showSummary, false);
   vm.onShow();
   eq('存储恢复后拉取正文', env.fetchMod.calls.length + ':' + env.fetchMod.calls[0].url, '1:' + sampleRec.link);
   env.respond(fixture('article_cn_long.html'));
   eq('存储恢复正文渲染', vm.done + ':' + vm.blocks.filter(function (b) { return b.kind === 'para'; }).length, 'true:11');
+  const realTitle = '4家公司融资4700余万元经营网约车 背后竟是同一伙人';
+  const expectWrap = U.wrapText(realTitle, 34, 352, 0);
+  eq('存储恢复后标题替换为正文真实标题', vm.title, expectWrap.text);
+  eq('标题替换后头部高度重算', vm.titleH + ':' + vm.headH + ':' + vm.blocks[0].h, expectWrap.lines * 44 + ':' + (37 + expectWrap.lines * 44 + 8 + 45) + ':' + (37 + expectWrap.lines * 44 + 8 + 45));
+  ok('存储恢复后脚注与标题一致', vm.footText === '来源：中国新闻网 · 全文完' && vm.navTitle === '要闻');
+  vm.onHide();
+}
+{
+  // 存储标题被裁剪为短预览；正文请求失败时保留预览，成功后替换为完整标题
+  const env = createEnv();
+  const U = env.loadCommon('util.js');
+  const Store = env.loadCommon('store.js');
+  const longTitleRec = JSON.parse(JSON.stringify(sampleRec));
+  longTitleRec.title = '这是一个很长的新闻标题需要超过短标题存储上限从而被裁剪为预览并在正文加载失败时仍然能够显示开头一部分内容而成功后应恢复完整标题';
+  freshState();
+  Store.saveActive(longTitleRec, function () {});
+  freshState();
+  const vm = env.page('pages/detail/detail.js');
+  vm.onInit();
+  const longPreview = vm.title.split('\n').join('');
+  ok('存储短标题预览带省略号', longPreview.slice(-1) === '…' && longPreview.indexOf('这是一个很长的新闻标题') === 0, longPreview);
+  vm.onShow();
+  env.respondFail(28);
+  ok('正文失败保留短标题预览', vm.title.split('\n').join('').slice(-1) === '…' && vm.showRetry === true && vm.errorNote.indexOf('全文加载失败') === 0);
+  vm.onRetry();
+  env.respond(fixture('article_cn_long.html'));
+  const realTitle = '4家公司融资4700余万元经营网约车 背后竟是同一伙人';
+  ok('重试成功替换完整标题', vm.done === true && vm.title === U.wrapText(realTitle, 34, 352, 0).text);
+  vm.onHide();
+}
+{
+  // 标题键缺失/旧数据只有紧凑串：先占位，正文成功从响应提取标题
+  const env = createEnv();
+  const U = env.loadCommon('util.js');
+  freshState();
+  env.storage.data.nsA0 = '1|0|r|top|12-23 10:20|' + sampleRec.link;
+  const vm = env.page('pages/detail/detail.js');
+  vm.onInit();
+  ok('无标题键仍恢复文章占位', vm.booting === false && vm.hasArticle === true && vm.missing === false && vm.title === '正在加载…');
+  vm.onShow();
+  eq('无标题键拉取正文', env.fetchMod.calls[0].url, sampleRec.link);
+  env.respond(fixture('article_cn_long.html'));
+  const realTitle = '4家公司融资4700余万元经营网约车 背后竟是同一伙人';
+  ok('无标题键从正文提取标题', vm.done === true && vm.title === U.wrapText(realTitle, 34, 352, 0).text);
+  vm.onHide();
+}
+{
+  // 知乎文章从存储恢复并提取知乎 JSON 标题
+  const env = createEnv();
+  const Store = env.loadCommon('store.js');
+  const U = env.loadCommon('util.js');
+  const zrec = {
+    id: 'z9794861', title: '古建筑脊兽', link: 'https://news-at.zhihu.com/api/4/news/9794861',
+    summary: '', timeText: '12-23 07:00', source: '知乎日报', kind: 'zhihu', catId: 'zhihu', catName: '知乎'
+  };
+  freshState();
+  Store.saveActive(zrec, function () {});
+  freshState();
+  const vm = env.page('pages/detail/detail.js');
+  vm.onInit();
+  ok('知乎存储恢复', vm.hasArticle === true && vm.title === '古建筑脊兽' && vm.navTitle === '知乎' && vm.missing === false);
+  vm.onShow();
+  env.respond(fixture('article_zhihu.json'));
+  const zTitle = '古建筑上一排小动物和各种脊兽，都是什么？用来做什么的？';
+  ok('知乎正文提取完整标题', vm.done === true && vm.title === U.wrapText(zTitle, 34, 352, 0).text && vm.blocks.filter(function (b) { return b.kind === 'para'; }).length === 22);
   vm.onHide();
 }
 {
@@ -1324,7 +1476,7 @@ section('关于逻辑 pages/about');
   freshState();
   const vm = env.page('pages/about/about.js');
   vm.onInit();
-  ok('关于初始状态', vm.keepOn === true && vm.onBg === '#0091FF' && vm.offBg === '#1C1C1E' && vm.versionText === '轻鸿新闻 v1.0.0 (1000)');
+  ok('关于初始状态', vm.keepOn === true && vm.onBg === '#0091FF' && vm.offBg === '#1C1C1E' && vm.versionText === '轻鸿新闻 v1.0.1 (1001)');
   vm.onShow();
   eq('关于 onShow 应用常亮', env.brightness.calls[env.brightness.calls.length - 1], true);
   const callsBefore = env.brightness.calls.length;
@@ -1383,7 +1535,7 @@ section('关于逻辑 pages/about');
 }
 
 // ================================================================== 端到端流程
-section('端到端流程：首页 -> 详情 -> 首页');
+section('端到端流程：首页 -> 详情（独立 VM 仅经 storage）-> 首页');
 {
   const env = createEnv();
   freshState();
@@ -1392,31 +1544,45 @@ section('端到端流程：首页 -> 详情 -> 首页');
   home.onShow();
   env.respond(fixture('feed_top.xml'));
   eq('流程：首页出列表', home.rows.length, 30);
+  env.storage.setCalls = [];
   home.onOpen(0);
   eq('流程：跳转详情', env.router.calls[env.router.calls.length - 1], 'pages/detail/detail');
-  const active = global.__nsState.active;
-  ok('流程：交接文章', active && active.title.indexOf('中国环境记协主席刘友宾') === 0 && active.catName === '要闻');
+  ok('流程：所有 storage 写入均为短键值', env.storage.setCalls.length === 2 && env.storage.setCalls.every(function (c) { return c.valid && utf8Bytes(c.value) < 128 && validStorageKey(c.key); }), JSON.stringify(env.storage.setCalls));
+  ok('流程：home active 紧凑交接', env.storage.data.nsA0.indexOf('1|0|r|top|12-23 22:03|https://www.chinanews.com.cn/') === 0 && utf8Bytes(env.storage.data.ns_t0) < 128);
+  const link = home._items[0].link;
+  const previewTitle = home._items[0].title;
   home.onHide();
 
+  // 详情页在真机上是独立 VM：清空内存会话，只保留 storage 数据
+  freshState();
   const detail = env.page('pages/detail/detail.js');
   detail.onInit();
+  ok('流程：详情从 storage 恢复不失效', detail.booting === false && detail.missing === false && detail.hasArticle === true);
+  eq('流程：详情标题取短键', detail.title.split('\n').join(''), previewTitle);
+  eq('流程：详情 meta 恢复', detail.navTitle + ':' + detail.metaText, '要闻:中国新闻网 · 12-23 22:03');
   detail.onShow();
-  eq('流程：详情拉取正文', env.fetchMod.calls[env.fetchMod.calls.length - 1].url, active.link);
+  eq('流程：详情拉取正文', env.fetchMod.calls[env.fetchMod.calls.length - 1].url, link);
   env.respond(fixture('article_cn_long.html'));
   eq('流程：详情正文渲染', detail.done + ':' + detail.blocks.filter(function (b) { return b.kind === 'para'; }).length, 'true:11');
+  const realTitle = '4家公司融资4700余万元经营网约车 背后竟是同一伙人';
+  eq('流程：详情正文标题覆盖短键预览', detail.title.split('\n').join(''), realTitle);
   detail.onBack();
+  eq('流程：详情返回首页路由', env.router.calls[env.router.calls.length - 1], 'pages/index/index');
   detail.onHide();
 
+  // 返回首页也是新 VM：从 storage 恢复栏目后重新拉取列表（不依赖被拒的大缓存）
+  freshState();
   const home2 = env.page('pages/index/index.js');
+  const fetchBefore = env.fetchMod.calls.length;
   home2.onInit();
   home2.onShow();
-  eq('流程：返回首页立即出缓存列表', home2.hasRows + ':' + home2.rows.length, 'true:30');
-  const fetchCount = env.fetchMod.calls.length;
-  eq('流程：返回首页不发冗余请求', fetchCount, 2);
-  eq('流程：返回后 active 已清', global.__nsState.active, null);
+  eq('流程：返回首页恢复要闻栏目', home2.catName, '要闻');
+  eq('流程：返回首页重新请求列表', env.fetchMod.calls.length + ':' + env.fetchMod.calls[fetchBefore].url, '3:https://www.chinanews.com.cn/rss/scroll-news.xml');
+  env.respond(fixture('feed_top.xml'));
+  eq('流程：返回首页列表恢复', home2.rows.length, 30);
+  eq('流程：返回后内存 active 为空', global.__nsState.active, null);
   home2.onHide();
 }
-
 // ================================================================== 汇总
 console.log('');
 if (failures.length) {

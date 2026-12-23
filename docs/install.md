@@ -1,11 +1,11 @@
-# 签名与安装说明：轻鸿新闻 v1.0.0 (1000)
+# 签名与安装说明：轻鸿新闻 v1.0.1 (1001)
 
 ## 1. 交付产物
 
 | 文件 | 大小 | SHA256 | 说明 |
 |---|---:|---|---|
-| `轻鸿新闻-v1.0.0-unsigned-final.hap` | 42,179 B | `B49E10285BA1121A87E7DA1DB6B3D4B1B9ABC7EC887259C8F50536CC70085EEA` | BIN-only HAP（18 条目、0 PNG、0 `.bc`） |
-| `轻鸿新闻-v1.0.0-unsigned-final.app` | 33,375 B | `93CFD8AA0A5DCA52BE2361FB199AFF10CD4B42FFFA7097C612F1FA46BF38A39B` | 组装 `.app`（未签名） |
+| `轻鸿新闻-v1.0.1-unsigned-final.hap` | 45,865 B | `DD7ECDC483F26722BE51FAF8F35C1F4C8AA9EC09802AF63352F7629080D21090` | BIN-only HAP（18 条目、0 PNG、0 `.bc`） |
+| `轻鸿新闻-v1.0.1-unsigned-final.app` | 39,288 B | `C8D4CDB8240854CFB8E976AEE03BC1E845E17A69813E0FBF14B8F2037A9AADB2` | 组装 `.app`（未签名） |
 | `应用图标.png` | 49,578 B | `45237E13B89161D72F6686E1D8015A99FEFC64F2CDDAA62DCBC7F9F87FDD7666` | 1024×1024 RGBA 发布图标 |
 
 应用标识：
@@ -13,7 +13,7 @@
 - 显示名：`轻鸿新闻`
 - 包名：`com.liteharmony.news`
 - vendor：`liteharmony`
-- 版本：`1.0.0` / versionCode `1000`
+- 版本：`1.0.1` / versionCode `1001`
 - 设备过滤：仅 `liteWearable`、`rect`、`408*480`
 - 权限：`ohos.permission.INTERNET`
 
@@ -53,8 +53,8 @@ $tool = 'C:\Program Files\Huawei\DevEco Studio\sdk\default\openharmony\toolchain
   -keystorePwd "<your-keystore-password>" `
   -appCertFile "<your-app-cert.cer>" `
   -profileFile "<your-profile.p7b>" `
-  -inFile "dist\unsigned\轻鸿新闻-v1.0.0-unsigned-final.hap" `
-  -outFile "轻鸿新闻-v1.0.0-signed.hap"
+  -inFile "dist\unsigned\轻鸿新闻-v1.0.1-unsigned-final.hap" `
+  -outFile "轻鸿新闻-v1.0.1-signed.hap"
 ```
 
 如果使用 `.app` 安装流程，请用同一套证书/profile 在 DevEco 或现有 `.app` 签名工具中完成签名；`.app` 与 `.hap` 二选一安装即可，不要混装不同版本号相同但内容不同的包。
@@ -67,14 +67,15 @@ $tool = 'C:\Program Files\Huawei\DevEco Studio\sdk\default\openharmony\toolchain
    - 左上九宫格圆钮（栏目）、右上刷新圆钮；
    - 加载态“正在加载 / 要闻 · 中国新闻网”；联网成功后显示新闻卡片列表。
 3. 点按左上网格进入“栏目”覆盖层，应显示 9 个栏目，当前“要闻”为蓝色高亮；点选“知乎”等栏目可切换。
-4. 点按任意新闻进入详情页，标题、meta 与正文段落应显示且无行首标点；右滑或点左上返回首页。
+4. 点按任意新闻进入详情页，应先看到非空标题与“正在加载…”/正文加载态，不再出现“文章已失效”；正文加载成功后标题/meta/正文段落完整显示且无行首标点，标题刷新为页面完整标题；右滑或点左上返回首页。
 5. 点右上刷新，观察 toast“正在刷新…”与“已更新 · N 条”；断网刷新应保留缓存并提示“刷新失败 · 显示缓存”。
-6. 在栏目覆盖层点右上信息按钮进入“关于”，可切换屏幕常亮、查看版本 `轻鸿新闻 v1.0.0 (1000)` 与作者“豚鼠”。
+6. 在栏目覆盖层点右上信息按钮进入“关于”，可切换屏幕常亮、查看版本 `轻鸿新闻 v1.0.1 (1001)` 与作者“豚鼠”。
 
 ## 5. 常见问题
 
-- **安装失败**：确认 profile 包名为 `com.liteharmony.news`、包含手表 UDID、证书未过期；更新版本后请使用新的 versionCode（当前 1000）。覆盖同包名不同内容包时建议先卸载旧版。
+- **安装失败**：确认 profile 包名为 `com.liteharmony.news`、包含手表 UDID、证书未过期；本版 versionCode 已升到 `1001`（避免同号覆盖不同内容）。如仍覆盖安装失败，请先卸载旧版再装。
 - **首页一直加载或“加载失败”**：确认手表已联网且能访问 `www.chinanews.com.cn` / `news-at.zhihu.com`；点击“重新加载”重试。若只是刷新失败且有缓存，列表会继续显示旧新闻并弹出 toast。
+- **点击文章显示“文章已失效”**：1.0.0 因 `@system.storage` 单键值超过 128 字节导致真机写入失败；1.0.1 已改为短记录交接并等待写入成功后再跳转。请确认安装的是 `v1.0.1 (1001)`；若依旧出现请卸载旧版后重装并反馈。
 - **正文提示“未提取到更多正文”**：该报道可能以图片/视频为主，或来源页面结构变化；属于正文纯文本提取的已知边界。
 - **栏目为什么没有圆屏布局**：本应用按设计规格只支持 FIT 5 Pro 408×480 方屏，`distroFilter` 限定 `rect` + `408*480`，圆屏设备不会匹配安装。
 - **版本与声明**：新闻内容版权归原作者及来源所有；应用仅供个人阅读，不构成任何建议。

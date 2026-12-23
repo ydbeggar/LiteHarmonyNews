@@ -14,7 +14,7 @@ export default {
     onFg: '#FFFFFF',
     offBg: IDLE_BG,
     offFg: '#FFFFFF',
-    versionText: '轻鸿新闻 v1.0.0 (1000)'
+    versionText: '轻鸿新闻 v1.0.1 (1001)'
   },
 
   onInit() {

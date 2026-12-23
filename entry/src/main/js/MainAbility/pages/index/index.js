@@ -40,7 +40,6 @@ export default {
     this._items = [];
     this._opening = false;
     this._toastTimer = 0;
-    this._openTimer = 0;
     this._lastSwipeAt = 0;
     this._state = Session.get();
     this._state.active = null;
@@ -90,10 +89,6 @@ export default {
     if (this._toastTimer) {
       clearTimeout(this._toastTimer);
       this._toastTimer = 0;
-    }
-    if (this._openTimer) {
-      clearTimeout(this._openTimer);
-      this._openTimer = 0;
     }
   },
 
@@ -400,21 +395,20 @@ export default {
     st.active = record;
     var navigated = false;
     var that = this;
-    function go() {
+    function go(okSaved) {
       if (navigated) {
         return;
       }
-      navigated = true;
-      if (that._openTimer) {
-        clearTimeout(that._openTimer);
-        that._openTimer = 0;
+      if (okSaved !== true) {
+        that._opening = false;
+        that.showTip('打开失败，请重试', 1800);
+        return;
       }
+      navigated = true;
       Nav.go(Nav.DETAIL);
     }
+    // 必须等短记录与标题都写入存储成功后再跳转，避免详情页读不到交接数据。
     Store.saveActive(record, go);
-    if (!navigated) {
-      this._openTimer = setTimeout(go, 220);
-    }
   },
 
   onAbout() {

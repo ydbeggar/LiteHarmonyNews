@@ -208,6 +208,77 @@ function rawParas(kind, text) {
   return extractChinanews(text);
 }
 
+function tagInner(html, name) {
+  var s = removeComments(String(html || ''));
+  var lower = s.toLowerCase();
+  var open = '<' + name;
+  var start = lower.indexOf(open);
+  while (start >= 0) {
+    var after = lower.charAt(start + open.length);
+    if (after === '>' || after === ' ' || after === '\t' || after === '\n' || after === '\r') {
+      break;
+    }
+    start = lower.indexOf(open, start + open.length);
+  }
+  if (start < 0) {
+    return '';
+  }
+  var gt = lower.indexOf('>', start);
+  if (gt < 0) {
+    return '';
+  }
+  var close = '</' + name + '>';
+  var end = lower.indexOf(close, gt + 1);
+  if (end < 0) {
+    return '';
+  }
+  return s.substring(gt + 1, end);
+}
+
+function innerTitle(html) {
+  var lines = htmlToParas(html, false);
+  var out = '';
+  for (var i = 0; i < lines.length; i += 1) {
+    out += lines[i];
+  }
+  return Util.collapse(out);
+}
+
+function extractTitle(kind, text) {
+  var s = String(text || '');
+  if (kind === 'zhihu') {
+    try {
+      var root = JSON.parse(s);
+      if (root && root.title) {
+        return Util.collapse(Util.decodeEntities(String(root.title)));
+      }
+    } catch (err) {
+      return '';
+    }
+    return '';
+  }
+  var h1 = tagInner(s, 'h1');
+  if (h1) {
+    var h1Title = innerTitle(h1);
+    if (h1Title) {
+      return h1Title;
+    }
+  }
+  var title = innerTitle(tagInner(s, 'title'));
+  if (title) {
+    var cut = title.indexOf('-中新网');
+    if (cut > 0) {
+      title = title.substring(0, cut);
+    }
+    cut = title.indexOf('_');
+    if (cut > 0) {
+      title = title.substring(0, cut);
+    }
+    return Util.trim(title);
+  }
+  return '';
+}
+
 /**
  * 生成带高度的段落行。高度由估算行数决定，列表项使用固定高度，避免 Lite 列表动态测量问题。
  */
@@ -243,6 +314,7 @@ function buildRows(paras, fontSize, lineHeight, width) {
 function parse(kind, text) {
   var paras = rawParas(kind, text);
   return {
+    title: extractTitle(kind, text),
     paras: paras,
     rows: buildRows(paras, 30, 42, 352)
   };
@@ -251,6 +323,7 @@ function parse(kind, text) {
 export default {
   parse: parse,
   rawParas: rawParas,
+  extractTitle: extractTitle,
   buildRows: buildRows,
   htmlToParas: htmlToParas
 };

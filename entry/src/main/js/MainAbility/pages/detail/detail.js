@@ -98,21 +98,8 @@ export default {
     this.booting = false;
     this.missing = false;
     this._booted = true;
-    var title = Util.trim(rec.title || '');
-    var categoryName = Util.trim(rec.catName || '要闻');
-    var source = Util.trim(rec.source || '') || '资讯源';
-    var timeText = Util.trim(rec.timeText || '');
-    var titleWrap = Util.wrapText(title, TITLE_FS, 352, 0);
-    var titleH = titleWrap.lines * TITLE_LH;
-    var metaTop = 37 + titleH + 8;
-    this.navTitle = categoryName;
-    this.title = titleWrap.text;
-    this.kicker = categoryName;
-    this.metaText = source + (timeText ? ' · ' + timeText : '');
-    this.titleH = titleH;
-    this.metaTop = metaTop;
-    this.headH = metaTop + 29 + 16;
-    this.footText = '来源：' + source + ' · 全文完';
+    this._hasTitleText = !!Util.trim(rec.title || '');
+    this.applyHeader(rec, this._hasTitleText ? '' : '正在加载…');
     var summary = Util.trim(rec.summary || '');
     this.summaryText = summary;
     if (summary) {
@@ -140,6 +127,25 @@ export default {
     if (this._active && !this._attempted) {
       this.startFetch();
     }
+  },
+
+  applyHeader(rec, fallbackTitle) {
+    var rawTitle = Util.trim(rec.title || '');
+    var title = rawTitle || fallbackTitle || '新闻详情';
+    var categoryName = Util.trim(rec.catName || '要闻');
+    var source = Util.trim(rec.source || '') || '资讯源';
+    var timeText = Util.trim(rec.timeText || '');
+    var titleWrap = Util.wrapText(title, TITLE_FS, 352, 0);
+    var titleH = titleWrap.lines * TITLE_LH;
+    var metaTop = 37 + titleH + 8;
+    this.navTitle = categoryName;
+    this.title = titleWrap.text;
+    this.kicker = categoryName;
+    this.metaText = source + (timeText ? ' · ' + timeText : '');
+    this.titleH = titleH;
+    this.metaTop = metaTop;
+    this.headH = metaTop + 29 + 16;
+    this.footText = '来源：' + source + ' · 全文完';
   },
 
   buildBlocks() {
@@ -198,6 +204,14 @@ export default {
           that.failArticle('noarticle');
           return;
         }
+        var gotTitle = Util.trim(result.title || '');
+        if (gotTitle) {
+          rec.title = gotTitle;
+          that._hasTitleText = true;
+          that.applyHeader(rec, '新闻详情');
+        } else if (!that._hasTitleText) {
+          that.applyHeader(rec, '新闻详情');
+        }
         rec.paras = result.paras;
         that.finishRows(result.rows);
       },
@@ -227,6 +241,9 @@ export default {
     this.loading = false;
     this.done = false;
     this._needLoad = true;
+    if (!this._hasTitleText && this._article) {
+      this.applyHeader(this._article, '新闻详情');
+    }
     this.showSummary = !!this.summaryText;
     this.showErrorNote = true;
     this.showRetry = true;
