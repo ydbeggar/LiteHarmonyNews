@@ -74,14 +74,14 @@ try {
     $apiC = $cfgHap.app.apiVersion.compatible
     $apiT = $cfgHap.app.apiVersion.target
     if ($apiC -ne 40000010 -or $apiT -ne 40000010) {
-      Write-Host "API 基线(API20) 应为 40000010，实际 compatible=$apiC target=$apiT" -ForegroundColor Red
+      Write-Host "API 基线(API10) 应为 40000010，实际 compatible=$apiC target=$apiT" -ForegroundColor Red
       $fail += 1
     }
     $shapes = @($cfgHap.module.distroFilter.screenShape.value)
     $wins = @($cfgHap.module.distroFilter.screenWindow.value)
     foreach ($need in @('rect','circle')) { if ($shapes -notcontains $need) { Write-Host "distroFilter 缺少屏幕形态：$need" -ForegroundColor Red; $fail += 1 } }
     foreach ($need in @('408*480','466*466')) { if ($wins -notcontains $need) { Write-Host "distroFilter 缺少分辨率：$need" -ForegroundColor Red; $fail += 1 } }
-    if ($cfgHap.app.version.code -ne 1002) { Write-Host "versionCode 应为 1002，实际 $($cfgHap.app.version.code)" -ForegroundColor Red; $fail += 1 }
+    if ($cfgHap.app.version.code -ne 1003) { Write-Host "versionCode 应为 1003，实际 $($cfgHap.app.version.code)" -ForegroundColor Red; $fail += 1 }
     $pagesCfg = @($cfgHap.module.js[0].pages)
     if ($pagesCfg.Count -ne 6) { Write-Host "config pages 应为 6 页，实际 $($pagesCfg.Count)" -ForegroundColor Red; $fail += 1 }
   }

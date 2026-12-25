@@ -1,8 +1,8 @@
-# 设计规格：轻鸿新闻 1.0.2
+# 设计规格：轻鸿新闻 1.0.3
 
 > 目标设备：**HUAWEI WATCH FIT 5 Pro**（408×480 px，rect 方屏，上报 DPI 195）与 **GT 系列 466×466 px 圆屏**。
 > 设计依据：`apple-watchos-litewearable-design` Skill（FIT 5 Pro 专属几何、纯深色、单字重 `SourceHanSansSC-Regular`、文字安全列 x∈[28,380]、宽容器列 x∈[16,392]、底部安全线 y≤456）+ 轻鸿股票圆屏适配经验（466 基准、圆屏角落圆钮/居中列/底部渐隐）。
-> 1.0.2 起 `distroFilter` 为 `rect/circle` + `408*480、466*466`；第 2–11 节为 FIT 规格，圆屏规格见第 12 节。不包含 454×454 / 390×390 圆屏。
+> 1.0.2 起 `distroFilter` 为 `rect/circle` + `408*480、466*466`；第 2–11 节为 FIT 规格，圆屏规格见第 12 节。不包含 454×454 / 390×390 圆屏。1.0.3 仅优化低性能设备网络/解析与加载提示，屏幕几何与视觉不变（新增第 13 节网络规格）。
 
 ## 1. 设计概览
 
@@ -16,8 +16,8 @@
 | 文字色 | 主文字 `#FFFFFF`；次文字 `rgba(255,255,255,0.55)`；正文 `#F2F2F7`；错误 `#FF9F0A` |
 | 字体 | 全部 `SourceHanSansSC-Regular`，单字重；层级仅靠字号、颜色与透明度 |
 | 最低平台 | HarmonyOS **API 10**（`4.0.0(10)`，compatible/target `40000010`），`liteWearable`，仅深色 |
-| 性能预算 | 单页 JS < 48KB；正文按 106 字分块、段内显式折行；列表内存缓存当前页面会话内有效（60 秒新鲜度）；请求超时 15 秒 |
-| 版本 | 轻鸿新闻 v1.0.2 (1002)，包名 `com.liteharmony.news`，作者：豚鼠 |
+| 性能预算 | 单页 JS < 48KB；正文按 106 字分块、段内显式折行；列表内存缓存当前页面会话内有效（60 秒新鲜度）；请求超时按档位：列表 15/45 秒、正文 20/60 秒（快/慢档） |
+| 版本 | 轻鸿新闻 v1.0.3 (1003)，包名 `com.liteharmony.news`，作者：豚鼠 |
 
 ## 2. 能力裁剪
 
@@ -224,10 +224,28 @@ Lite `<text>` 支持 `\n`。为了在 30px 正文（宽 352）下避免“句号
 
 - 屏幕常亮行：label `(83,112,132×32)` f24/lh32；胶囊 78×52 r26 top104，开启 left222 / 关闭 left308，文字 f22/lh30 top11；选中 `#0091FF`。
 - 来源卡 `(83,176,300×112)` r20：kicker f20/lh26 top8；两行来源 f23/lh32 宽 264（top37、top69）。
-- 版本行 left83 top298 w300 h22 f18/lh22：`轻鸿新闻 v1.0.2 (1002)`；作者行 top320：`作者：豚鼠`；两行声明 f16/lh20 top344/366（底边 386 在圆内）。
+- 版本行 left83 top298 w300 h22 f18/lh22：`轻鸿新闻 v1.0.3 (1003)`；作者行 top320：`作者：豚鼠`；两行声明 f16/lh20 top344/366（底边 386 在圆内）。
 
 ### 12.6 API 基线与打包
 
 - `build-profile.json5`：`targetSdkVersion` / `compatibleSdkVersion` = `"4.0.0(10)"`；`entry/src/main/config.json`：`apiVersion.compatible=40000010`、`target=40000010`（`4.0.0(10)` 的编码为 `40000010`，不是 `40100010`）。
 - 6 页面：`pages/index/index`、`pages/index_r/index_r`、`pages/detail/detail`、`pages/detail_r/detail_r`、`pages/about/about`、`pages/about_r/about_r`；`distroFilter` `screenShape=[rect,circle]`、`screenWindow=[408*480,466*466]`。
-- `verify-build.ps1` 校验 HAP 内 `config.json`：API 40000010、6 页齐全、双形态过滤、versionCode 1002、21 条目 / 0 PNG / 0 `.bc`、页面 JS < 48KB、Lite 兼容扫描。
+- `verify-build.ps1` 校验 HAP 内 `config.json`：API 40000010、6 页齐全、双形态过滤、versionCode 1003、21 条目 / 0 PNG / 0 `.bc`、页面 JS < 48KB、Lite 兼容扫描。
+
+## 13. 低 fetch 性能网络规格（1.0.3）
+
+| 项目 | 快速档（API≥24，方屏） | 慢速档（API<24 / API10 / 圆屏 / 未知） |
+|---|---|---|
+| 列表超时 | 15,000 ms | 45,000 ms |
+| 正文超时 | 20,000 ms | 60,000 ms |
+| 慢速提示阈值（`onSlow`） | 6,000 ms | 5,000 ms |
+| 列表响应字符上限 | 80,000 | 40,000 |
+| 正文响应字符上限 | 120,000 | 60,000 |
+| 正文 Range | `bytes=0-65535`（64KB） | `bytes=0-49151`（48KB） |
+
+- 动态慢档：任意请求触发 `onSlow` 后，当前页面后续请求沿用慢速档超时与上限。
+- 响应截断：超过 `maxChars` 立即 `substring` 截断并尝试释放 `response.data`，回调附带 `{code, partial:code===206, truncated, chars, slow}`。
+- 详情页回退：首次请求带 Range；若 `(meta.partial || meta.truncated)` 且未提取到正文，或 HTTP 400/416，自动执行一次全量请求（`range:false`、`maxChars:160000`）并重置加载文案。
+- 加载提示：首页 `loadingSub`、详情 `loadingNote` 初始分别为“栏目 · 来源”“正在加载全文…”；慢速回调分别切为“网络较慢，仍在加载…”（首页已有列表时 toast“网络较慢，仍在刷新…”）。
+- 解析优化：`article.js` 的 `removeBlocks` 全量 `toLowerCase` 提到循环外；`htmlToParas` 按 `<`/`>` 块扫描；`extractTitle` 合并为一次去注释/一次转小写；`util.js` 的 `decodeEntities` 按 `&` 分块扫描，行为与原逐字符实现等价。
+- 兼容：`Net.request(url, callbacks, timeoutMs)` 旧数字签名保留（无 Range、按指定超时），`Net.profile(kind)`/`Net.isSlow()` 可查询当前策略。

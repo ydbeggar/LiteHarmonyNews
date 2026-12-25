@@ -12,8 +12,8 @@ function removeBlocks(html, tagName) {
   var close = '</' + tagName + '>';
   var pos = 0;
   var out = '';
+  var lower = s.toLowerCase();
   while (pos < s.length) {
-    var lower = s.toLowerCase();
     var start = lower.indexOf(open, pos);
     if (start < 0) {
       out += s.substring(pos);
@@ -133,21 +133,23 @@ function htmlToParas(html, skipLinks) {
   var text = '';
   var i = 0;
   while (i < s.length) {
-    var ch = s.charAt(i);
-    if (ch === '<') {
-      var end = s.indexOf('>', i + 1);
-      if (end < 0) {
-        break;
-      }
-      var name = tagNameAt(s, i);
-      if (BLOCK_TAGS[name]) {
-        text += '\n';
-      }
-      i = end + 1;
-    } else {
-      text += ch;
-      i += 1;
+    var lt = s.indexOf('<', i);
+    if (lt < 0) {
+      text += s.substring(i);
+      break;
     }
+    if (lt > i) {
+      text += s.substring(i, lt);
+    }
+    var end = s.indexOf('>', lt + 1);
+    if (end < 0) {
+      break;
+    }
+    var name = tagNameAt(s, lt);
+    if (BLOCK_TAGS[name]) {
+      text += '\n';
+    }
+    i = end + 1;
   }
   text = Util.decodeEntities(text);
   return cleanLines(text, skipLinks);
@@ -208,9 +210,7 @@ function rawParas(kind, text) {
   return extractChinanews(text);
 }
 
-function tagInner(html, name) {
-  var s = removeComments(String(html || ''));
-  var lower = s.toLowerCase();
+function tagInnerIn(s, lower, name) {
   var open = '<' + name;
   var start = lower.indexOf(open);
   while (start >= 0) {
@@ -235,6 +235,11 @@ function tagInner(html, name) {
   return s.substring(gt + 1, end);
 }
 
+function tagInner(html, name) {
+  var s = removeComments(String(html || ''));
+  return tagInnerIn(s, s.toLowerCase(), name);
+}
+
 function innerTitle(html) {
   var lines = htmlToParas(html, false);
   var out = '';
@@ -257,14 +262,16 @@ function extractTitle(kind, text) {
     }
     return '';
   }
-  var h1 = tagInner(s, 'h1');
+  var clean = removeComments(s);
+  var lower = clean.toLowerCase();
+  var h1 = tagInnerIn(clean, lower, 'h1');
   if (h1) {
     var h1Title = innerTitle(h1);
     if (h1Title) {
       return h1Title;
     }
   }
-  var title = innerTitle(tagInner(s, 'title'));
+  var title = innerTitle(tagInnerIn(clean, lower, 'title'));
   if (title) {
     var cut = title.indexOf('-中新网');
     if (cut > 0) {

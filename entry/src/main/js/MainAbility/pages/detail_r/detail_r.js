@@ -42,6 +42,7 @@ export default {
     summaryH: 0,
     summaryTH: 0,
     loading: false,
+    loadingNote: '正在加载全文…',
     showErrorNote: false,
     errorNote: '',
     errorTH: 36,
@@ -190,7 +191,7 @@ export default {
     this.blocks = out;
   },
 
-  startFetch() {
+  startFetch(full) {
     var that = this;
     if (!this._article || !this._active || this._loading) {
       return;
@@ -201,6 +202,7 @@ export default {
     this._attempted = true;
     this._loading = true;
     this.loading = true;
+    this.loadingNote = '正在加载全文…';
     this.done = false;
     this.showErrorNote = false;
     this.showRetry = false;
@@ -209,14 +211,22 @@ export default {
     this.buildBlocks();
     this.applyCrown();
     Net.cancel();
+    var opts = { kind: 'article', range: full !== true };
+    if (full === true) {
+      opts.maxChars = 160000;
+    }
     Net.request(rec.link, {
-      onSuccess: function (text) {
+      onSuccess: function (text, meta) {
         if (!that._active || seq !== that._reqSeq) {
           return;
         }
         that._loading = false;
         var result = Article.parse(rec.kind, text);
         if (!result.rows || !result.rows.length) {
+          if (full !== true && meta && (meta.partial || meta.truncated)) {
+            that.startFetch(true);
+            return;
+          }
           that.failArticle('noarticle');
           return;
         }
@@ -236,9 +246,19 @@ export default {
           return;
         }
         that._loading = false;
+        if (full !== true && (reason === 'http-416' || reason === 'http-400')) {
+          that.startFetch(true);
+          return;
+        }
         that.failArticle(reason);
+      },
+      onSlow: function () {
+        if (!that._active || seq !== that._reqSeq) {
+          return;
+        }
+        that.loadingNote = '网络较慢，仍在加载…';
       }
-    }, 15000);
+    }, opts);
   },
 
   finishRows(rows) {

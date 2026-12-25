@@ -87,32 +87,38 @@ function decodeEntities(text) {
   var out = '';
   var i = 0;
   while (i < s.length) {
-    var ch = s.charAt(i);
-    if (ch === '&') {
-      var semi = s.indexOf(';', i + 1);
-      if (semi > i + 1 && semi - i <= 12) {
-        var body = s.substring(i + 1, semi);
-        var decoded = '';
-        if (body.charAt(0) === '#') {
-          var num = 0;
-          if (body.charAt(1) === 'x' || body.charAt(1) === 'X') {
-            num = parseInt(body.substring(2), 16);
-          } else {
-            num = parseInt(body.substring(1), 10);
-          }
-          decoded = fromCode(num);
+    var amp = s.indexOf('&', i);
+    if (amp < 0) {
+      out += s.substring(i);
+      break;
+    }
+    if (amp > i) {
+      out += s.substring(i, amp);
+    }
+    var semi = s.indexOf(';', amp + 1);
+    if (semi > amp + 1 && semi - amp <= 12) {
+      var body = s.substring(amp + 1, semi);
+      var decoded = '';
+      var lowerBody = body.toLowerCase();
+      if (body.charAt(0) === '#') {
+        var num = 0;
+        if (body.charAt(1) === 'x' || body.charAt(1) === 'X') {
+          num = parseInt(body.substring(2), 16);
         } else {
-          decoded = entityOf(body.toLowerCase());
+          num = parseInt(body.substring(1), 10);
         }
-        if (decoded || body.toLowerCase() === 'nbsp') {
-          out += decoded;
-          i = semi + 1;
-          continue;
-        }
+        decoded = fromCode(num);
+      } else {
+        decoded = entityOf(lowerBody);
+      }
+      if (decoded || lowerBody === 'nbsp') {
+        out += decoded;
+        i = semi + 1;
+        continue;
       }
     }
-    out += ch;
-    i += 1;
+    out += '&';
+    i = amp + 1;
   }
   return out;
 }

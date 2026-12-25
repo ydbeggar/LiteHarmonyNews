@@ -210,6 +210,7 @@ export default {
     this._reqSeq += 1;
     var seq = this._reqSeq;
     this._loading = true;
+    this.loadingSub = cat.name + ' · ' + cat.source;
     if (manual || this.hasRows) {
       this.showTip('正在刷新…', 2400);
     } else if (!this.hasRows) {
@@ -247,8 +248,18 @@ export default {
         }
         that._loading = false;
         that.fetchFailed(cat, reason);
+      },
+      onSlow: function () {
+        if (!that._active || seq !== that._reqSeq) {
+          return;
+        }
+        if (that.hasRows) {
+          that.showTip('网络较慢，仍在刷新…', 3200);
+        } else {
+          that.loadingSub = '网络较慢，仍在加载…';
+        }
       }
-    }, 15000);
+    }, { kind: 'feed' });
   },
 
   fetchFailed(cat, reason) {

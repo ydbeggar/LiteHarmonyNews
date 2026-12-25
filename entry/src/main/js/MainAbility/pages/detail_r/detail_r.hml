@@ -32,7 +32,7 @@
                             <text class="summary-text" style="height: {{summaryTH}}px;">{{summaryText}}</text>
                         </stack>
 
-                        <text class="loading-note" if="{{item.kind === 'load'}}">正在加载全文…</text>
+                        <text class="loading-note" if="{{item.kind === 'load'}}">{{loadingNote}}</text>
 
                         <text class="error-note" style="height: {{errorTH}}px;" if="{{item.kind === 'error'}}">{{errorNote}}</text>
 

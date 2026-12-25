@@ -1,11 +1,11 @@
-# 签名与安装说明：轻鸿新闻 v1.0.2 (1002)
+# 签名与安装说明：轻鸿新闻 v1.0.3 (1003)
 
 ## 1. 交付产物
 
 | 文件 | 大小 | SHA256 | 说明 |
 |---|---:|---|---|
-| `轻鸿新闻-v1.0.2-unsigned-final.hap` | 80,971 B | `462507B2D171DB75A49CB9AFC32C91AA2CB4578E3105F763D7DAB3EB6288F927` | BIN-only HAP（21 条目、0 PNG、0 `.bc`） |
-| `轻鸿新闻-v1.0.2-unsigned-final.app` | 72,882 B | `2EC1798D4DB40DC63FBE8B981F1ED42E6B67A82FF7BA98648B2C5F1427D7369D` | 组装 `.app`（未签名） |
+| `轻鸿新闻-v1.0.3-unsigned-final.hap` | 84,347 B | `26521E8478E8455EAF362FA9FC009A9FEFC320A3306FB8BE97C53D2C7B19884F` | BIN-only HAP（21 条目、0 PNG、0 `.bc`） |
+| `轻鸿新闻-v1.0.3-unsigned-final.app` | 74,634 B | `F5C60A45C153397776AA1D2BCBD356013485944FEF74DAB4DBB1060B3627230F` | 组装 `.app`（未签名） |
 | `应用图标.png` | 49,578 B | `45237E13B89161D72F6686E1D8015A99FEFC64F2CDDAA62DCBC7F9F87FDD7666` | 1024×1024 RGBA 发布图标（沿用 1.0.0） |
 
 应用标识：
@@ -13,7 +13,7 @@
 - 显示名：`轻鸿新闻`
 - 包名：`com.liteharmony.news`
 - vendor：`liteharmony`
-- 版本：`1.0.2` / versionCode `1002`
+- 版本：`1.0.3` / versionCode `1003`
 - API 基线：API 10（`4.0.0(10)`，compatible/target `40000010`）
 - 设备过滤：`liteWearable`、`rect` + `circle`、`408*480` + `466*466`
 - 权限：`ohos.permission.INTERNET`
@@ -22,7 +22,7 @@
 
 交付包为 **未签名** 产物，安装前必须使用开发者自己的证书与 profile 签名。签名 profile 中的 `bundle-name` 必须为 `com.liteharmony.news`，且需要包含目标手表的 UDID。
 
-如果之前安装过同包名 `com.liteharmony.news` 的旧版（1.0.0 / 1.0.1，versionCode 1000/1001），可直接覆盖安装本版（1002）；如覆盖安装失败，请先卸载旧版再安装。包名与轻鸿浏览器（`com.example.litewearbrowser`）、轻鸿股票（`com.liteharmony.stocks`）不同，不会相互覆盖。
+如果之前安装过同包名 `com.liteharmony.news` 的旧版（1.0.0 / 1.0.1 / 1.0.2，versionCode 1000/1001/1002），可直接覆盖安装本版（1003）；如覆盖安装失败，请先卸载旧版再安装。包名与轻鸿浏览器（`com.example.litewearbrowser`）、轻鸿股票（`com.liteharmony.stocks`）不同，不会相互覆盖。
 
 ## 3. 签名方式
 
@@ -54,8 +54,8 @@ $tool = 'C:\Program Files\Huawei\DevEco Studio\sdk\default\openharmony\toolchain
   -keystorePwd "<your-keystore-password>" `
   -appCertFile "<your-app-cert.cer>" `
   -profileFile "<your-profile.p7b>" `
-  -inFile "dist\unsigned\轻鸿新闻-v1.0.2-unsigned-final.hap" `
-  -outFile "轻鸿新闻-v1.0.2-signed.hap"
+  -inFile "dist\unsigned\轻鸿新闻-v1.0.3-unsigned-final.hap" `
+  -outFile "轻鸿新闻-v1.0.3-signed.hap"
 ```
 
 如果使用 `.app` 安装流程，请用同一套证书/profile 在 DevEco 或现有 `.app` 签名工具中完成签名；`.app` 与 `.hap` 二选一安装即可，不要混装版本号相同但内容不同的包。
@@ -70,13 +70,13 @@ $tool = 'C:\Program Files\Huawei\DevEco Studio\sdk\default\openharmony\toolchain
 3. 点按左上网格进入“栏目”覆盖层：FIT 为全屏 3×3；圆屏九宫格居中且全部落在圆内，当前“要闻”为蓝色高亮；点选“知乎”等栏目可切换。
 4. 点按任意新闻进入详情页：应先看到非空标题与正文加载态，不应出现“文章已失效”；正文加载成功后标题/meta/正文完整显示且无行首标点，标题刷新为页面完整标题；右滑或点左上返回首页。
 5. 点右上刷新，观察 toast“正在刷新…”与“已更新 · N 条”；断网刷新应保留缓存并提示“刷新失败 · 显示缓存”。
-6. 进入“关于”，可切换屏幕常亮、查看版本 `轻鸿新闻 v1.0.2 (1002)` 与作者“豚鼠”。
+6. 进入“关于”，可切换屏幕常亮、查看版本 `轻鸿新闻 v1.0.3 (1003)` 与作者“豚鼠”。
 
 ## 5. 常见问题
 
-- **安装失败**：确认 profile 包名为 `com.liteharmony.news`、包含手表 UDID、证书未过期；本版 versionCode 已升到 `1002`（避免同号覆盖不同内容）。如仍覆盖安装失败，请先卸载旧版再装。若设备系统版本过旧或分发工具不识别 `4.0.0(10)` 基线，请确认 HAP 内 `config.json` API 为 `40000010`（构建脚本已校验）。
-- **圆屏能否安装**：1.0.2 的 `distroFilter` 已包含 `circle` + `466*466`，GT 466×466 圆屏可匹配；454×454、390×390 未包含在本版过滤范围内。
-- **首页一直加载或“加载失败”**：确认手表已联网且能访问 `www.chinanews.com.cn` / `news-at.zhihu.com`；点击“重新加载”重试。若只是刷新失败且有缓存，列表会继续显示旧新闻并弹出 toast。
-- **点击文章显示“文章已失效”**：1.0.0 因 `@system.storage` 单键值超过 128 字节导致真机写入失败；1.0.1 起改为短记录交接并等待写入成功后再跳转。请确认安装的是 `v1.0.2 (1002)`；若依旧出现请卸载旧版后重装并反馈。
+- **安装失败**：确认 profile 包名为 `com.liteharmony.news`、包含手表 UDID、证书未过期；本版 versionCode 已升到 `1003`（避免同号覆盖不同内容）。如仍覆盖安装失败，请先卸载旧版再装。若设备系统版本过旧或分发工具不识别 `4.0.0(10)` 基线，请确认 HAP 内 `config.json` API 为 `40000010`（构建脚本已校验）。
+- **圆屏能否安装**：1.0.2 起的 `distroFilter` 包含 `circle` + `466*466`，GT 466×466 圆屏可匹配；454×454、390×390 未包含在本版过滤范围内。
+- **首页一直加载或“加载失败”**：确认手表已联网且能访问 `www.chinanews.com.cn` / `news-at.zhihu.com`；点击“重新加载”重试。若只是刷新失败且有缓存，列表会继续显示旧新闻并弹出 toast。API10 等 fetch 较慢的设备加载超过约 5 秒会显示“网络较慢，仍在加载…”，请继续等待（列表最长 45 秒、正文最长 60 秒）。
+- **点击文章显示“文章已失效”**：1.0.0 因 `@system.storage` 单键值超过 128 字节导致真机写入失败；1.0.1 起改为短记录交接并等待写入成功后再跳转。请确认安装的是 `v1.0.3 (1003)`；若依旧出现请卸载旧版后重装并反馈。
 - **正文提示“未提取到更多正文”**：该报道可能以图片/视频为主，或来源页面结构变化；属于正文纯文本提取的已知边界。
 - **版本与声明**：新闻内容版权归原作者及来源所有；应用仅供个人阅读，不构成任何建议。

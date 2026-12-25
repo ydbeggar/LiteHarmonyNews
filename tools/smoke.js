@@ -312,8 +312,8 @@ section('项目配置与元数据');
 const config = JSON.parse(read(path.join(ROOT, 'entry/src/main/config.json')));
 eq('bundleName', config.app.bundleName, 'com.liteharmony.news');
 eq('vendor', config.app.vendor, 'liteharmony');
-eq('version.name', config.app.version.name, '1.0.2');
-eq('version.code', config.app.version.code, 1002);
+eq('version.name', config.app.version.name, '1.0.3');
+eq('version.code', config.app.version.code, 1003);
 eq('apiVersion.compatible', config.app.apiVersion.compatible, 40000010);
 eq('apiVersion.target', config.app.apiVersion.target, 40000010);
 ok('deviceType 仅 liteWearable', Array.isArray(config.module.deviceType) && config.module.deviceType.length === 1 && config.module.deviceType[0] === 'liteWearable');
@@ -338,7 +338,7 @@ for (const cname of ['start_window_background', 'page_bg', 'page_fg']) {
 }
 const appJson5 = read(path.join(ROOT, 'AppScope/app.json5'));
 ok('app.json5 含新包名', appJson5.indexOf('com.liteharmony.news') >= 0);
-ok('app.json5 含 1.0.2/1002', appJson5.indexOf('1.0.2') >= 0 && appJson5.indexOf('1002') >= 0);
+ok('app.json5 含 1.0.3/1003', appJson5.indexOf('1.0.3') >= 0 && appJson5.indexOf('1003') >= 0);
 
 // ================================================================== 静态界面
 section('Skill 界面静态约束');
@@ -460,8 +460,8 @@ for (const name of pageNames) {
   ok('about 底部声明水平居中', ['line-version', 'line-author'].every(function (c) { return cssProp(cssBlock(css, c), 'text-align') === 'center'; }) && cssProp(declBase, 'text-align') === 'center');
   ok('about HML 文案完整', hmls.about.indexOf('中国新闻网 RSS') >= 0 && hmls.about.indexOf('知乎日报 API') >= 0 && hmls.about.indexOf('作者：豚鼠') >= 0 && hmls.about.indexOf('内容版权归原作者及来源所有') >= 0 && hmls.about.indexOf('仅供个人阅读，不构成任何建议') >= 0);
   ok('about HML 绑定版本与开关', /\{\{versionText\}\}/.test(hmls.about) && /onclick="onKeepOn"/.test(hmls.about) && /onclick="onKeepOff"/.test(hmls.about) && /onclick="onBack"/.test(hmls.about));
-  ok('about JS 版本号 1.0.2 (1002)', read(path.join(JSDIR, 'pages/about/about.js')).indexOf('轻鸿新闻 v1.0.2 (1002)') >= 0);
-  ok('about_r JS 版本号 1.0.2 (1002)', read(path.join(JSDIR, 'pages/about_r/about_r.js')).indexOf('轻鸿新闻 v1.0.2 (1002)') >= 0);
+  ok('about JS 版本号 1.0.3 (1003)', read(path.join(JSDIR, 'pages/about/about.js')).indexOf('轻鸿新闻 v1.0.3 (1003)') >= 0);
+  ok('about_r JS 版本号 1.0.3 (1003)', read(path.join(JSDIR, 'pages/about_r/about_r.js')).indexOf('轻鸿新闻 v1.0.3 (1003)') >= 0);
 }
 
 // ================================================================== 圆屏静态界面（GT 466×466）
@@ -1056,6 +1056,104 @@ section('网络封装 net');
   Net.request('https://example.com/throw', { onSuccess: function () {}, onFail: function (r) { fail = r; } }, 5000);
   eq('net fetch 同步异常 -> exception', fail, 'exception');
 }
+{
+  // 极低 fetch 性能设备慢速档：API10/API20 或未知档位 -> 长超时 + Range 48KB + 5 秒慢速提示
+  const env = createEnv();
+  env.device.api = 10;
+  const Layout = env.loadCommon('layout.js');
+  const Net = env.loadCommon('net.js');
+  eq('net 未知档位按慢档兜底', Net.profile('feed').timeoutMs + ':' + Net.profile('article').timeoutMs, '45000:60000');
+  Layout.init(function () {});
+  eq('net API10 判慢档', Net.isSlow(), true);
+  eq('net 慢档正文带 Range 48KB 与字符上限', Net.profile('article').rangeBytes + ':' + Net.profile('article').maxChars, '49152:60000');
+  eq('net 慢档列表无 Range 与字符上限', Net.profile('feed').rangeBytes + ':' + Net.profile('feed').maxChars, '0:40000');
+  let succ = null;
+  let meta = null;
+  let fail = null;
+  let slowCount = 0;
+  Net.request('https://www.chinanews.com.cn/a.shtml', {
+    onSuccess: function (t, m) { succ = t; meta = m; },
+    onFail: function (r) { fail = r; },
+    onSlow: function () { slowCount += 1; }
+  }, { kind: 'article' });
+  const areq = env.fetchMod.calls[env.fetchMod.calls.length - 1];
+  eq('net 慢档正文 Range 请求头', areq.header.Range, 'bytes=0-49151');
+  ok('net 慢档正文 HTML Accept 与 gzip', areq.header.Accept.indexOf('text/html') === 0 && areq.header['Accept-Encoding'].indexOf('gzip') >= 0);
+  env.advance(4999);
+  eq('net 慢档 5 秒前不触发慢提示', slowCount, 0);
+  env.advance(1);
+  eq('net 慢档 5 秒提示仍在加载', slowCount, 1);
+  eq('net 慢档提示后仍继续等待', fail, null);
+  env.advance(54999);
+  eq('net 慢档 60 秒前不超时', fail, null);
+  env.advance(1);
+  eq('net 慢档正文 60 秒超时', fail, 'timeout');
+  eq('net 慢档超时后清理 busy', Net.isBusy(), false);
+
+  // 列表请求不带 Range，慢档 45 秒超时
+  succ = null;
+  fail = null;
+  Net.request('https://www.chinanews.com.cn/rss/scroll-news.xml', {
+    onSuccess: function (t) { succ = t; },
+    onFail: function (r) { fail = r; }
+  }, { kind: 'feed' });
+  const freq = env.fetchMod.calls[env.fetchMod.calls.length - 1];
+  ok('net 慢档列表无 Range 且 RSS Accept', !freq.header.Range && freq.header.Accept.indexOf('application/rss+xml') >= 0);
+  env.advance(45000);
+  eq('net 慢档列表 45 秒超时', fail, 'timeout');
+
+  // 响应超上限截断，保留 partial/truncated 元信息，供详情页回退全量
+  succ = null;
+  meta = null;
+  Net.request('https://www.chinanews.com.cn/trunc.shtml', {
+    onSuccess: function (t, m) { succ = t; meta = m; }
+  }, { kind: 'article', maxChars: 100 });
+  const longText = new Array(401).join('x');
+  env.respond(longText, 206);
+  ok('net 慢档响应按上限截断', succ.length === 100 && meta.chars === 100 && meta.truncated === true && meta.partial === true, JSON.stringify(meta));
+  succ = null;
+  meta = null;
+  Net.request('https://www.chinanews.com.cn/full.shtml', {
+    onSuccess: function (t, m) { succ = t; meta = m; }
+  }, { kind: 'article', maxChars: 4000 });
+  env.respond('abcdef', 200);
+  ok('net 响应未超上限不标记截断', succ === 'abcdef' && meta.truncated === false && meta.partial === false);
+}
+{
+  // 快速档（API>=24）与动态慢速观测
+  const env = createEnv();
+  env.device.api = 26;
+  env.loadCommon('layout.js').init(function () {});
+  const Net = env.loadCommon('net.js');
+  eq('net API26 判快档', Net.isSlow(), false);
+  eq('net 快档超时/字符上限', Net.profile('feed').timeoutMs + ':' + Net.profile('article').timeoutMs + ':' + Net.profile('article').rangeBytes + ':' + Net.profile('article').maxChars, '15000:20000:65536:120000');
+  let succ = null;
+  let meta = null;
+  let fail = null;
+  let slowCount = 0;
+  Net.request('https://www.chinanews.com.cn/fast.shtml', {
+    onSuccess: function (t, m) { succ = t; meta = m; },
+    onFail: function (r) { fail = r; },
+    onSlow: function () { slowCount += 1; }
+  }, { kind: 'article' });
+  const req = env.fetchMod.calls[env.fetchMod.calls.length - 1];
+  eq('net 快档正文 Range 64KB', req.header.Range, 'bytes=0-65535');
+  env.advance(4999);
+  eq('net 快档 5 秒不提示', slowCount, 0);
+  env.advance(1001);
+  eq('net 快档 6 秒提示仍在加载', slowCount, 1);
+  env.respond(fixture('article_cn_long.html'));
+  ok('net 快档完整响应不截断', succ.length === fixture('article_cn_long.html').length && meta.truncated === false && meta.partial === false && meta.slow === true);
+  eq('net 观测慢请求后后续自动慢档', Net.profile('feed').timeoutMs + ':' + Net.profile('article').timeoutMs, '45000:60000');
+  // 旧数字签名兼容：不发 Range，按指定时长超时
+  succ = null;
+  fail = null;
+  Net.request('https://example.com/legacy', { onSuccess: function (t) { succ = t; }, onFail: function (r) { fail = r; } }, 5000);
+  const lreq = env.fetchMod.calls[env.fetchMod.calls.length - 1];
+  ok('net 旧数字签名兼容且不带 Range', !lreq.header.Range && lreq.header.Accept.indexOf('application/rss+xml') >= 0);
+  env.advance(5000);
+  eq('net 旧数字签名 5 秒超时', fail, 'timeout');
+}
 
 section('屏幕形态 Layout（FIT 408×480 / GT 466×466）');
 {
@@ -1373,6 +1471,36 @@ section('首页逻辑 pages/index');
   eq('首页隐藏后迟到响应不渲染', vm.rows.length + ':' + vm.hasRows, '0:false');
 }
 
+{
+  // 慢速网络（API10 档）：5 秒后加载提示切换为“网络较慢”，响应到达后正常渲染
+  const env = createEnv();
+  freshState();
+  const vm = env.page('pages/index/index.js');
+  vm.onInit();
+  vm.onShow();
+  eq('首页慢速档初始加载提示', vm.loadingSub, '要闻 · 中国新闻网');
+  env.advance(5000);
+  eq('首页慢速档 5 秒提示仍在加载', vm.loadingSub, '网络较慢，仍在加载…');
+  env.respond(fixture('feed_top.xml'));
+  eq('首页慢速提示后响应仍渲染', vm.rows.length + ':' + vm.hasRows + ':' + vm.showLoading, '30:true:false');
+  vm.onHide();
+}
+{
+  // 手动刷新超过 5 秒：toast 更新为慢速提示，不提前失败
+  const env = createEnv();
+  freshState();
+  const vm = env.page('pages/index/index.js');
+  vm.onInit();
+  vm.onShow();
+  env.respond(fixture('feed_top.xml'));
+  vm.onRefresh();
+  env.advance(5000);
+  ok('首页慢速刷新 toast 提示仍在刷新', vm.showToast === true && vm.toastText === '网络较慢，仍在刷新…' && vm.rows.length === 30, vm.toastText);
+  env.respond(fixture('feed_top.xml'));
+  ok('首页慢速刷新最终成功', vm.toastText.indexOf('已更新') === 0 && vm.hasRows === true);
+  vm.onHide();
+}
+
 // ================================================================== 圆屏入口与页面逻辑
 section('圆屏入口与页面逻辑（index_r / detail_r / about_r）');
 {
@@ -1490,7 +1618,7 @@ section('圆屏入口与页面逻辑（index_r / detail_r / about_r）');
   env.setShape('circle', 466, 466, 'GT 5 Pro');
   const vm = env.page('pages/about_r/about_r.js');
   vm.onInit();
-  ok('圆屏关于就绪与版本 1.0.2 (1002)', vm.ready === true && vm.keepOn === true && vm.versionText === '轻鸿新闻 v1.0.2 (1002)');
+  ok('圆屏关于就绪与版本 1.0.3 (1003)', vm.ready === true && vm.keepOn === true && vm.versionText === '轻鸿新闻 v1.0.3 (1003)');
   vm.onShow();
   eq('圆屏关于 onShow 常亮', env.brightness.calls[env.brightness.calls.length - 1], true);
   vm.onKeepOff();
@@ -1808,6 +1936,70 @@ function activeState(rec) {
   vm2.onHide();
 }
 
+{
+  // 慢速档详情：Range 部分响应缺少正文时自动回退一次全量 GET，慢速提示同步更新
+  const env = createEnv();
+  freshState(activeState(JSON.parse(JSON.stringify(sampleRec))));
+  const vm = env.page('pages/detail/detail.js');
+  vm.onInit();
+  vm.onShow();
+  eq('详情慢档首次请求带 Range 48KB', env.fetchMod.calls[0].header.Range, 'bytes=0-49151');
+  eq('详情初始加载文案', vm.loadingNote, '正在加载全文…');
+  env.advance(5000);
+  eq('详情慢速档 5 秒文案更新', vm.loadingNote, '网络较慢，仍在加载…');
+  const fullHtml = fixture('article_cn_long.html');
+  env.respond(fullHtml.substring(0, 4000), 206);
+  eq('详情 Range 部分响应缺正文触发全量回退', env.fetchMod.calls.length, 2);
+  const secondReq = env.fetchMod.calls[1];
+  ok('详情全量回退不带 Range 且提高字符上限', !secondReq.header.Range && vm.loading === true && vm.done === false && vm.loadingNote === '正在加载全文…');
+  env.respond(fullHtml);
+  eq('详情全量回退后正文恢复', vm.done === true && vm.loading === false && vm.blocks.filter(function (b) { return b.kind === 'para'; }).length, 11);
+  ok('详情正文首段来自全量响应', vm.blocks[1].t.indexOf('中新网上海12月23日电') === 0);
+  vm.onHide();
+}
+{
+  // 响应被字符上限截断且缺少正文时同样触发全量回退（200 全量但超长场景）
+  const env = createEnv();
+  freshState(activeState(JSON.parse(JSON.stringify(sampleRec))));
+  const vm = env.page('pages/detail/detail.js');
+  vm.onInit();
+  vm.onShow();
+  const fullHtml = fixture('article_cn_long.html');
+  const padded = new Array(65001).join(' ') + fullHtml;
+  env.respond(padded, 200);
+  eq('详情截断响应缺正文触发全量回退', env.fetchMod.calls.length, 2);
+  ok('详情截断回退不带 Range', !env.fetchMod.calls[1].header.Range);
+  env.respond(fullHtml, 200);
+  ok('详情截断回退后渲染完整正文', vm.done === true && vm.blocks.filter(function (b) { return b.kind === 'para'; }).length === 11);
+  vm.onHide();
+}
+{
+  // Range 被服务端拒绝（416/400）时自动回退全量 GET
+  const env = createEnv();
+  freshState(activeState(JSON.parse(JSON.stringify(sampleRec))));
+  const vm = env.page('pages/detail/detail.js');
+  vm.onInit();
+  vm.onShow();
+  env.respond('range not satisfiable', 416);
+  eq('详情 Range 416 自动回退全量', env.fetchMod.calls.length, 2);
+  ok('详情 416 回退不带 Range', !env.fetchMod.calls[1].header.Range);
+  env.respond(fixture('article_cn_long.html'), 200);
+  ok('详情 416 回退后加载成功', vm.done === true && vm.blocks.filter(function (b) { return b.kind === 'para'; }).length === 11);
+  vm.onHide();
+}
+{
+  // 非部分响应且无正文：不重试，直接显示未提取到正文
+  const env = createEnv();
+  freshState(activeState(JSON.parse(JSON.stringify(sampleRec))));
+  const vm = env.page('pages/detail/detail.js');
+  vm.onInit();
+  vm.onShow();
+  env.respond('<html><body><h1>只有标题</h1></body></html>', 200);
+  eq('详情完整响应无正文不重复请求', env.fetchMod.calls.length, 1);
+  ok('详情完整响应无正文显示失败态', vm.done === false && vm.showErrorNote === true && vm.showRetry === true && vm.errorNote.indexOf('未提取到更多正文') === 0, vm.errorNote);
+  vm.onHide();
+}
+
 // ================================================================== 关于逻辑
 section('关于逻辑 pages/about');
 {
@@ -1815,7 +2007,7 @@ section('关于逻辑 pages/about');
   freshState();
   const vm = env.page('pages/about/about.js');
   vm.onInit();
-  ok('关于初始状态', vm.keepOn === true && vm.onBg === '#0091FF' && vm.offBg === '#1C1C1E' && vm.versionText === '轻鸿新闻 v1.0.2 (1002)');
+  ok('关于初始状态', vm.keepOn === true && vm.onBg === '#0091FF' && vm.offBg === '#1C1C1E' && vm.versionText === '轻鸿新闻 v1.0.3 (1003)');
   vm.onShow();
   eq('关于 onShow 应用常亮', env.brightness.calls[env.brightness.calls.length - 1], true);
   const callsBefore = env.brightness.calls.length;
