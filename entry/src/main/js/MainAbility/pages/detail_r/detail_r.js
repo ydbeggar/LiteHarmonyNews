@@ -1,5 +1,6 @@
 import Net from '../../common/net.js';
 import Article from '../../common/article.js';
+import FcacheBody from '../../common/fcache_body.js';
 import Session from '../../common/session.js';
 import Store from '../../common/store.js';
 import Layout from '../../common/layout.js';
@@ -57,6 +58,8 @@ export default {
     this._active = false;
     this._loading = false;
     this._attempted = false;
+    this._cacheTried = false;
+    this._metaTried = false;
     this._reqSeq = 0;
     this._article = null;
     this._needLoad = true;
@@ -81,7 +84,7 @@ export default {
       }
       that.applyArticle(saved);
       if (that._active && that._needLoad && !that._attempted) {
-        that.startFetch();
+        that.bootContent();
       }
     });
   },
@@ -89,7 +92,7 @@ export default {
   onShow() {
     this._active = true;
     if (this.hasArticle && this._needLoad && !this._attempted && this._booted) {
-      this.startFetch();
+      this.bootContent();
     }
     this.applyCrown();
   },
@@ -117,17 +120,7 @@ export default {
     this._booted = true;
     this._hasTitleText = !!Util.trim(rec.title || '');
     this.applyHeader(rec, this._hasTitleText ? '' : '正在加载…');
-    var summary = Util.trim(rec.summary || '');
-    this.summaryText = summary;
-    if (summary) {
-      var sWrap = Util.wrapText(summary, SUMMARY_FS, SUMMARY_W, 0);
-      this.summaryTH = sWrap.lines * SUMMARY_LH;
-      this.summaryH = this.summaryTH + 16;
-      this.summaryText = sWrap.text;
-    } else {
-      this.summaryTH = 0;
-      this.summaryH = 0;
-    }
+    this.setSummaryText(rec.summary);
     this.hasArticle = true;
     this.done = false;
     this.loading = false;
@@ -139,11 +132,78 @@ export default {
       this._needLoad = false;
       return;
     }
-    this.showSummary = !!summary;
+    this.showSummary = !!this.summaryText;
     this.buildBlocks();
+    this.hydrateSummary();
     if (this._active && !this._attempted) {
-      this.startFetch();
+      this.bootContent();
     }
+  },
+
+  setSummaryText(summary) {
+    var text = Util.trim(summary || '');
+    this.summaryText = text;
+    if (text) {
+      var sWrap = Util.wrapText(text, SUMMARY_FS, SUMMARY_W, 0);
+      this.summaryTH = sWrap.lines * SUMMARY_LH;
+      this.summaryH = this.summaryTH + 16;
+      this.summaryText = sWrap.text;
+    } else {
+      this.summaryTH = 0;
+      this.summaryH = 0;
+    }
+  },
+
+  hydrateSummary() {
+    var that = this;
+    if (this._metaTried || !this._article || this.summaryText) {
+      return;
+    }
+    this._metaTried = true;
+    var rec = this._article;
+    FcacheBody.loadActiveMeta(rec.link, function (summary) {
+      if (!summary || that._article !== rec || that.done || that.summaryText) {
+        return;
+      }
+      rec.summary = summary;
+      that.setSummaryText(summary);
+      that.showSummary = true;
+      that.buildBlocks();
+    });
+  },
+
+  // 首次正文先查 @system.file 缓存：命中直接离线阅读全文（不占弱网 fetch）；未命中再走原网络加载
+  bootContent() {
+    var that = this;
+    if (this._cacheTried) {
+      this.startFetch();
+      return;
+    }
+    this._cacheTried = true;
+    var seq = this._reqSeq;
+    var link = this._article ? this._article.link : '';
+    if (!link) {
+      this.startFetch();
+      return;
+    }
+    FcacheBody.loadBody(link, function (body) {
+      if (!that._active || that.done || that._loading || seq !== that._reqSeq || !that._article || that._article.link !== link) {
+        return;
+      }
+      if (body && body.paras && body.paras.length) {
+        var rec = that._article;
+        rec.paras = body.paras;
+        if (body.title) {
+          rec.title = body.title;
+          that._hasTitleText = true;
+        }
+        that.applyHeader(rec, '新闻详情');
+        that.footText = '来源：' + (Util.trim(rec.source || '') || '资讯源') + ' · 本地缓存';
+        that.finishRows(Article.buildRows(body.paras, BODY_FS, BODY_LH, BODY_W));
+      } else {
+        that.startFetch();
+      }
+    });
   },
 
   applyHeader(rec, fallbackTitle) {
@@ -240,6 +300,7 @@ export default {
         }
         rec.paras = result.paras;
         that.finishRows(Article.buildRows(result.paras, BODY_FS, BODY_LH, BODY_W));
+        FcacheBody.saveBody(rec.link, rec.title, result.paras);
       },
       onFail: function (reason) {
         if (!that._active || seq !== that._reqSeq) {

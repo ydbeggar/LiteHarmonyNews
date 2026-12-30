@@ -52,6 +52,45 @@ function validStorageKey(key) {
   return true;
 }
 
+function validFileUri(uri) {
+  const s = String(uri || '');
+  const prefix = 'internal://app/';
+  if (s.indexOf(prefix) !== 0 || s.length > 128) {
+    return false;
+  }
+  const rel = s.substring(prefix.length);
+  if (!rel) {
+    return false;
+  }
+  const bad = '\\"*+,:;<=>?[]|';
+  for (let i = 0; i < rel.length; i += 1) {
+    const code = rel.charCodeAt(i);
+    if (code < 32 || code === 127 || bad.indexOf(rel.charAt(i)) >= 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function utf8SliceBytes(text, maxBytes) {
+  const s = String(text);
+  let out = '';
+  let bytes = 0;
+  for (let i = 0; i < s.length; i += 1) {
+    const code = s.codePointAt(i);
+    if (code > 0xFFFF) {
+      i += 1;
+    }
+    const b = code < 128 ? 1 : code < 2048 ? 2 : code < 65536 ? 3 : 4;
+    if (bytes + b > maxBytes) {
+      break;
+    }
+    out += String.fromCodePoint(code);
+    bytes += b;
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ 沙箱环境
 function createEnv() {
   const clock = { now: 0, nextId: 1, timers: new Map() };
@@ -198,6 +237,182 @@ function createEnv() {
     env.device.model = model || (shape === 'circle' ? 'GT 5 Pro' : 'FIT 5 Pro');
     env.loadCommon('layout.js')._reset();
   };
+  // @system.file 沙箱：按官方 readText 4KB(4096B) 302 门槛、URI<=128 与禁用字符规则校验；
+  // 额外强制监控：全局原生调用在飞数（maxInFlight）、原生回调栈内重入（cbDepth）、position 使用、单次写 >3500B 保守上限。
+  const fstats = {
+    data: {},
+    auto: true,
+    pending: [],
+    calls: [],
+    writes: [],
+    reads: [],
+    mkdirs: [],
+    violations: [],
+    inFlight: 0,
+    maxInFlight: 0,
+    cbDepth: 0,
+    maxWriteBytes: 0,
+    maxReadLength: 0,
+    failWrites: false,
+    failReads: false,
+    failMkdir: false
+  };
+  function invokeFileCb(fn, arg, isAsyncDelivery) {
+    // 只把“异步原生回调”视为原生文件服务回调栈；同步 mock 的 inline success 属于同步发起过程，不等同真机异步回调栈
+    if (!isAsyncDelivery) {
+      try { if (typeof fn === 'function') { fn(arg); } } catch (e) { throw e; }
+      return;
+    }
+    fstats.cbDepth += 1;
+    try {
+      if (typeof fn === 'function') {
+        fn(arg);
+      }
+    } finally {
+      fstats.cbDepth -= 1;
+    }
+  }
+  function nativeFile(method, opts, exec, checkOpts) {
+    const uri = String(opts && opts.uri || '');
+    const entry = { method: method, uri: uri, bytes: opts && opts.text !== undefined ? utf8Bytes(opts.text) : 0 };
+    fstats.calls.push(entry);
+    if (method === 'write') {
+      fstats.writes.push(entry);
+    } else if (method === 'read') {
+      fstats.reads.push(entry);
+    } else if (method === 'mkdir') {
+      fstats.mkdirs.push(entry);
+    }
+    if (checkOpts) {
+      checkOpts(opts);
+    }
+    if (fstats.cbDepth > 0) {
+      fstats.violations.push('reentrant native call in file callback stack: ' + method + ' ' + uri);
+    }
+    if (fstats.inFlight !== 0) {
+      fstats.violations.push('concurrent native file call: ' + method + ' while inFlight=' + fstats.inFlight);
+    }
+    if (!validFileUri(uri)) {
+      fstats.violations.push('invalid file uri: ' + uri);
+    }
+    fstats.inFlight += 1;
+    if (fstats.inFlight > fstats.maxInFlight) {
+      fstats.maxInFlight = fstats.inFlight;
+    }
+    const asyncDelivery = !fstats.auto;
+    const task = {
+      _done: false,
+      method: method,
+      uri: uri,
+      opts: opts,
+      complete: function () {
+        if (task._done) {
+          return;
+        }
+        task._done = true;
+        const idx = fstats.pending.indexOf(task);
+        if (idx >= 0) {
+          fstats.pending.splice(idx, 1);
+        }
+        fstats.inFlight -= 1;
+        const res = exec();
+        if (res && res.__fail) {
+          invokeFileCb(opts && opts.fail, { code: res.code, data: res.data || 'file error' }, asyncDelivery);
+        } else {
+          invokeFileCb(opts && opts.success, res, asyncDelivery);
+        }
+      }
+    };
+    if (fstats.auto) {
+      task.complete();
+    } else {
+      fstats.pending.push(task);
+    }
+  }
+  const fileApi = {
+    readText: function (opts) {
+      nativeFile('read', opts, function () {
+        const len = typeof opts.length === 'number' ? opts.length : 4096;
+        if (len > 4096) {
+          return { __fail: true, code: 302, data: 'text to read exceeding 4 KB' };
+        }
+        if (fstats.failReads || !Object.prototype.hasOwnProperty.call(fstats.data, opts.uri)) {
+          return { __fail: true, code: 301, data: 'file not found' };
+        }
+        return { text: utf8SliceBytes(fstats.data[opts.uri], len) };
+      }, function (o) {
+        if (typeof o.length === 'number') {
+          fstats.maxReadLength = Math.max(fstats.maxReadLength, o.length);
+          if (o.length > 4096) {
+            fstats.violations.push('read length exceeds 4096: ' + o.length);
+          }
+        }
+        if (o.position !== undefined) {
+          fstats.violations.push('read used position');
+        }
+      });
+    },
+    writeText: function (opts) {
+      nativeFile('write', opts, function () {
+        const text = opts && opts.text !== undefined ? String(opts.text) : '';
+        if (fstats.failWrites || utf8Bytes(text) > 4096) {
+          return { __fail: true, code: 300, data: 'write failed' };
+        }
+        fstats.data[opts.uri] = text;
+        return {};
+      }, function (o) {
+        const b = utf8Bytes(o && o.text !== undefined ? String(o.text) : '');
+        fstats.maxWriteBytes = Math.max(fstats.maxWriteBytes, b);
+        if (b > 3500) {
+          fstats.violations.push('write exceeds conservative 3500B limit: ' + b);
+        }
+        if (o && o.append === true) {
+          fstats.violations.push('write used append=true');
+        }
+      });
+    },
+    mkdir: function (opts) {
+      nativeFile('mkdir', opts, function () {
+        if (fstats.failMkdir) {
+          return { __fail: true, code: 300, data: 'mkdir failed (e.g. already exists)' };
+        }
+        return {};
+      });
+    }
+  };
+  env.file = {
+    data: fstats.data,
+    stats: fstats,
+    mod: fileApi,
+    flushOne: function () {
+      if (!fstats.pending.length) {
+        return false;
+      }
+      fstats.pending[0].complete();
+      return true;
+    },
+    drain: function (maxMs) {
+      let waited = 0;
+      const limit = maxMs || 120000;
+      let idleTicks = 0;
+      while (waited < limit) {
+        if (fstats.pending.length) {
+          fstats.pending[0].complete();
+          advance(20);
+          waited += 20;
+          idleTicks = 0;
+        } else {
+          advance(20);
+          waited += 20;
+          idleTicks += 1;
+          if (idleTicks >= 6) {
+            break;
+          }
+        }
+      }
+      return fstats.pending.length;
+    }
+  };
   delete global.__nsLayoutProfile;
   env.modules = {};
   env.require = function (spec) {
@@ -206,6 +421,9 @@ function createEnv() {
     }
     if (spec === '@system.storage') {
       return env.storage;
+    }
+    if (spec === '@system.file') {
+      return fileApi;
     }
     if (spec === '@system.router') {
       return env.router;
@@ -312,8 +530,8 @@ section('项目配置与元数据');
 const config = JSON.parse(read(path.join(ROOT, 'entry/src/main/config.json')));
 eq('bundleName', config.app.bundleName, 'com.liteharmony.news');
 eq('vendor', config.app.vendor, 'liteharmony');
-eq('version.name', config.app.version.name, '1.0.3');
-eq('version.code', config.app.version.code, 1003);
+eq('version.name', config.app.version.name, '1.0.4');
+eq('version.code', config.app.version.code, 1004);
 eq('apiVersion.compatible', config.app.apiVersion.compatible, 40000010);
 eq('apiVersion.target', config.app.apiVersion.target, 40000010);
 ok('deviceType 仅 liteWearable', Array.isArray(config.module.deviceType) && config.module.deviceType.length === 1 && config.module.deviceType[0] === 'liteWearable');
@@ -338,7 +556,7 @@ for (const cname of ['start_window_background', 'page_bg', 'page_fg']) {
 }
 const appJson5 = read(path.join(ROOT, 'AppScope/app.json5'));
 ok('app.json5 含新包名', appJson5.indexOf('com.liteharmony.news') >= 0);
-ok('app.json5 含 1.0.3/1003', appJson5.indexOf('1.0.3') >= 0 && appJson5.indexOf('1003') >= 0);
+ok('app.json5 含 1.0.4/1004', appJson5.indexOf('1.0.4') >= 0 && appJson5.indexOf('1004') >= 0);
 
 // ================================================================== 静态界面
 section('Skill 界面静态约束');
@@ -460,8 +678,8 @@ for (const name of pageNames) {
   ok('about 底部声明水平居中', ['line-version', 'line-author'].every(function (c) { return cssProp(cssBlock(css, c), 'text-align') === 'center'; }) && cssProp(declBase, 'text-align') === 'center');
   ok('about HML 文案完整', hmls.about.indexOf('中国新闻网 RSS') >= 0 && hmls.about.indexOf('知乎日报 API') >= 0 && hmls.about.indexOf('作者：豚鼠') >= 0 && hmls.about.indexOf('内容版权归原作者及来源所有') >= 0 && hmls.about.indexOf('仅供个人阅读，不构成任何建议') >= 0);
   ok('about HML 绑定版本与开关', /\{\{versionText\}\}/.test(hmls.about) && /onclick="onKeepOn"/.test(hmls.about) && /onclick="onKeepOff"/.test(hmls.about) && /onclick="onBack"/.test(hmls.about));
-  ok('about JS 版本号 1.0.3 (1003)', read(path.join(JSDIR, 'pages/about/about.js')).indexOf('轻鸿新闻 v1.0.3 (1003)') >= 0);
-  ok('about_r JS 版本号 1.0.3 (1003)', read(path.join(JSDIR, 'pages/about_r/about_r.js')).indexOf('轻鸿新闻 v1.0.3 (1003)') >= 0);
+  ok('about JS 版本号 1.0.4 (1004)', read(path.join(JSDIR, 'pages/about/about.js')).indexOf('轻鸿新闻 v1.0.4 (1004)') >= 0);
+  ok('about_r JS 版本号 1.0.4 (1004)', read(path.join(JSDIR, 'pages/about_r/about_r.js')).indexOf('轻鸿新闻 v1.0.4 (1004)') >= 0);
 }
 
 // ================================================================== 圆屏静态界面（GT 466×466）
@@ -587,7 +805,7 @@ for (const item of iconChecks) {
 
 // 依赖解析与 Lite 兼容
 {
-  const allowedSys = ['@system.fetch', '@system.storage', '@system.router', '@system.brightness', '@system.device'];
+  const allowedSys = ['@system.fetch', '@system.storage', '@system.router', '@system.brightness', '@system.device', '@system.file'];
   const jsFiles = [];
   (function walk(dir) {
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -1618,7 +1836,7 @@ section('圆屏入口与页面逻辑（index_r / detail_r / about_r）');
   env.setShape('circle', 466, 466, 'GT 5 Pro');
   const vm = env.page('pages/about_r/about_r.js');
   vm.onInit();
-  ok('圆屏关于就绪与版本 1.0.3 (1003)', vm.ready === true && vm.keepOn === true && vm.versionText === '轻鸿新闻 v1.0.3 (1003)');
+  ok('圆屏关于就绪与版本 1.0.4 (1004)', vm.ready === true && vm.keepOn === true && vm.versionText === '轻鸿新闻 v1.0.4 (1004)');
   vm.onShow();
   eq('圆屏关于 onShow 常亮', env.brightness.calls[env.brightness.calls.length - 1], true);
   vm.onKeepOff();
@@ -2007,7 +2225,7 @@ section('关于逻辑 pages/about');
   freshState();
   const vm = env.page('pages/about/about.js');
   vm.onInit();
-  ok('关于初始状态', vm.keepOn === true && vm.onBg === '#0091FF' && vm.offBg === '#1C1C1E' && vm.versionText === '轻鸿新闻 v1.0.3 (1003)');
+  ok('关于初始状态', vm.keepOn === true && vm.onBg === '#0091FF' && vm.offBg === '#1C1C1E' && vm.versionText === '轻鸿新闻 v1.0.4 (1004)');
   vm.onShow();
   eq('关于 onShow 应用常亮', env.brightness.calls[env.brightness.calls.length - 1], true);
   const callsBefore = env.brightness.calls.length;
@@ -2114,6 +2332,388 @@ section('端到端流程：首页 -> 详情（独立 VM 仅经 storage）-> 首�
   eq('流程：返回后内存 active 为空', global.__nsState.active, null);
   home2.onHide();
 }
+// ================================================================== @system.file 本地缓存
+section('@system.file 本地缓存（官方门槛 / 严格串行 / 数量与容量上限 / 离线恢复）');
+{
+  // 0. mock 自身的官方 302 门槛自检：length > 4096 必须报 302；4000 正常按字节截断
+  const env = createEnv();
+  env.file.data['internal://app/nc/big'] = 'a'.repeat(5000);
+  let c302 = 0;
+  env.file.mod.readText({ uri: 'internal://app/nc/big', length: 4097, fail: function (e) { if (e.code === 302) c302 += 1; } });
+  eq('file mock：read length>4096 报官方 302', c302, 1);
+  let gotLen = -1;
+  env.file.mod.readText({ uri: 'internal://app/nc/big', length: 4000, success: function (d) { gotLen = utf8Bytes(d.text); } });
+  eq('file mock：read length=4000 按字节读取', gotLen, 4000);
+  ok('file URI 规则：拒绝含冒号链接拼接与超长 URI', !validFileUri('internal://app/nc/http://x') && !validFileUri('internal://app/nc/' + 'a'.repeat(130)));
+}
+{
+  // 1. 严格串行（异步慢回调 + mkdir 失败容错 + commit-last 索引 + 正文分片与字节上限）
+  const env = createEnv();
+  const Fsq = env.loadCommon('fsq.js');
+  const FcacheFeed = env.loadCommon('fcache_feed.js');
+  const FcacheBody = env.loadCommon('fcache_body.js');
+  env.file.stats.auto = false; // 模拟真机异步原生回调（回调稍后由 drain 逐个触发）
+  env.file.stats.failMkdir = true; // 模拟目录已存在 mkdir 走 fail
+
+  const bigItems = [];
+  for (let i = 0; i < 30; i += 1) {
+    bigItems.push({
+      title: '第' + i + '条' + '标'.repeat(80),
+      link: 'https://www.chinanews.com.cn/news/2026/12-30/' + i + '.shtml?from=watch&p=1',
+      summary: '摘要'.repeat(110),
+      timeText: '12-30 12:00',
+      source: '中国新闻网'
+    });
+  }
+  const longParas = [];
+  for (let i = 0; i < 40; i += 1) {
+    longParas.push('第' + i + '段正文内容。' + '字'.repeat(420));
+  }
+  let earlyBody = 'unset';
+  let saveBodyOk = false;
+  let laterBody = null;
+  let feedSaveA = false;
+  let feedSaveB = false;
+
+  // 并发投递多路任务：验证全局共享队列严格串行、不交叉
+  FcacheBody.loadBody('https://example.com/big-body', function (v) { earlyBody = v; });
+  FcacheFeed.saveFeed({ id: 'top', source: '中国新闻网' }, bigItems, function (okFlag) { feedSaveA = okFlag; });
+  FcacheBody.saveBody('https://example.com/big-body', '超长正文测试标题', longParas, function (okFlag) { saveBodyOk = okFlag; });
+  FcacheFeed.saveFeed({ id: 'world', source: '中国新闻网' }, bigItems, function (okFlag) { feedSaveB = okFlag; });
+  FcacheBody.loadBody('https://example.com/big-body', function (v) { laterBody = v; });
+
+  const pendingLeft = env.file.drain(600000);
+  eq('file 严格串行：所有排队任务完成', pendingLeft, 0);
+  ok('file 严格串行：原生回调前零提前完成（load 未插队到 write 前）', earlyBody === null);
+  ok('file 严格串行：列表与正文保存回调全部成功', feedSaveA === true && feedSaveB === true && saveBodyOk === true);
+  ok('file 严格串行：commit-last 后读正文命中且段落完整', laterBody !== null && laterBody.paras.length >= 8 && laterBody.title === '超长正文测试标题');
+  const bodyJoinedBytes = laterBody ? utf8Bytes(laterBody.paras.join('\n')) : 999999;
+  ok('file 正文上限：裁剪后正文 UTF-8 ≤ 15000 字节', bodyJoinedBytes <= 15000, String(bodyJoinedBytes));
+  ok('file 全局串行：maxInFlight === 1 且无在飞残留', env.file.stats.maxInFlight === 1 && env.file.stats.inFlight === 0, JSON.stringify({ max: env.file.stats.maxInFlight, cur: env.file.stats.inFlight }));
+  ok('file 严格串行：绝不在原生文件回调栈内重入调用', env.file.stats.violations.filter(function (v) { return v.indexOf('reentrant') === 0; }).length === 0, JSON.stringify(env.file.stats.violations));
+  ok('file 官方门槛：无并发冲突/URI 违规/超长写/position/>4KB 读', env.file.stats.violations.length === 0, JSON.stringify(env.file.stats.violations));
+  ok('file 官方门槛：最大单次写 ≤3500B、最大 readText length=4000<4096', env.file.stats.maxWriteBytes <= 3500 && env.file.stats.maxReadLength === 4000 && env.file.stats.maxReadLength < 4096, JSON.stringify({ w: env.file.stats.maxWriteBytes, r: env.file.stats.maxReadLength }));
+  ok('file 容错：mkdir 返回失败（目录已存在）不影响 writeText 成功落盘', Object.keys(env.file.data).some(function (k) { return k.indexOf('internal://app/nc/ftop.') === 0 && env.file.data[k].length > 0; }));
+
+  // 验证文件字节与片数上限 + commit-last（idx 在正文分片之后写）
+  const topKeys = Object.keys(env.file.data).filter(function (k) { return k.indexOf('internal://app/nc/ftop.') === 0; });
+  ok('file 列表分片：ftop 固定槽文件数 ≤ 4', topKeys.length >= 1 && topKeys.length <= 4, String(topKeys.length));
+  env.file.stats.auto = true; // 切回同步模式做直接读取断言
+  let feedParsed = null;
+  FcacheFeed.loadFeed({ id: 'top' }, function (v) { feedParsed = v; });
+  eq('file 列表数量上限：固定只缓存 12 条（输入 30 条）', feedParsed ? feedParsed.items.length : -1, 12);
+  ok('file 列表字段裁剪：title ≤64、link ≤180、summary ≤140', !!feedParsed && feedParsed.items.every(function (it) { return it.title.length <= 64 && it.link.length <= 180 && it.summary.length <= 140; }));
+
+  const writeUris = env.file.stats.writes.map(function (w) { return w.uri; });
+  let lastBodyWrite = -1;
+  let firstIdxWrite = -1;
+  writeUris.forEach(function (u, idx) {
+    if (/^internal:\/\/app\/nc\/b\d+\.\d+$/.test(u)) {
+      lastBodyWrite = idx;
+    }
+    if (u === 'internal://app/nc/idx' && firstIdxWrite < 0) {
+      firstIdxWrite = idx;
+    }
+  });
+  ok('file commit-last：正文分片全部先写完才写槽位索引 idx', lastBodyWrite >= 0 && firstIdxWrite > lastBodyWrite, JSON.stringify({ lastBodyWrite: lastBodyWrite, firstIdxWrite: firstIdxWrite }));
+  ok('file 索引落盘：idx 内容合法且 ≤3500B', utf8Bytes(env.file.data['internal://app/nc/idx']) <= 3500 && JSON.parse(env.file.data['internal://app/nc/idx']).m.length === 1);
+
+  // 2. 看门狗超时放行：原生回调永久丢失时，任务按超时结束且迟到回调不重复触发
+  const envW = createEnv();
+  envW.file.stats.auto = false; // 不自动回调，让任务卡在 pending
+  const FcacheFeedW = envW.loadCommon('fcache_feed.js');
+  let cbCount = 0;
+  let cbValue = 'pending';
+  FcacheFeedW.loadFeed({ id: 'top' }, function (v) { cbCount += 1; cbValue = v; });
+  eq('file 看门狗：未回调前不触发完成', cbCount, 0);
+  envW.advance(8100);
+  eq('file 看门狗：8s 总超时到达后回调一次 null 释放队列', cbCount + ':' + String(cbValue), '1:null');
+  // 迟到原生回调补触发：不二次调用业务回调、不破坏后续任务
+  envW.file.flushOne();
+  envW.advance(50);
+  eq('file 看门狗：迟到原生回调不二次调用业务回调', cbCount, 1);
+  envW.file.stats.auto = true;
+  let secondOk = false;
+  FcacheFeedW.saveFeed({ id: 'top', source: '中国新闻网' }, bigItems, function (okFlag) { secondOk = okFlag; });
+  eq('file 看门狗：超时后队列不死锁，后续写入仍成功', secondOk, true);
+}
+{
+  // 3. 正文 20 槽环形复用：写 25 篇不新增槽位、淘汰最旧 5 篇、哈希碰撞校验链接防串文
+  const env = createEnv();
+  const FcacheBody = env.loadCommon('fcache_body.js');
+  const baseParas = ['导语正文内容测试段落，用于验证环形槽位与链接一致性校验逻辑。', '第二段正文内容，保持每篇正文体积紧凑。', '第三段正文内容。'];
+  for (let i = 0; i < 25; i += 1) {
+    let okFlag = false;
+    FcacheBody.saveBody('https://example.com/article/' + i + '.html', '测试文章' + i, baseParas.concat(['第' + i + '篇结尾标识段。']), function (ok) { okFlag = ok; });
+    if (!okFlag) { throw new Error('saveBody failed for ' + i); }
+  }
+  const slotNums = {};
+  Object.keys(env.file.data).forEach(function (k) {
+    const m = /^internal:\/\/app\/nc\/b(\d+)\.\d+$/.exec(k);
+    if (m) {
+      slotNums[Number(m[1])] = true;
+    }
+  });
+  const slotKeys = Object.keys(slotNums);
+  eq('file 正文容量：25 篇正文只占用固定 20 个槽位（不出现 b20+）', slotKeys.length, 20);
+  ok('file 正文槽位范围：全部在 0..19 内', slotKeys.every(function (s) { return Number(s) >= 0 && Number(s) < 20; }));
+  const idxObj = JSON.parse(env.file.data['internal://app/nc/idx']);
+  eq('file 正文索引：idx.m 条目数上限为 20 且游标正确回绕（25%20=5）', idxObj.m.length + ':' + idxObj.r, '20:5');
+
+  let hit0 = 'unset';
+  let hit5 = null;
+  let hit24 = null;
+  FcacheBody.loadBody('https://example.com/article/0.html', function (v) { hit0 = v; });
+  FcacheBody.loadBody('https://example.com/article/5.html', function (v) { hit5 = v; });
+  FcacheBody.loadBody('https://example.com/article/24.html', function (v) { hit24 = v; });
+  eq('file 环形淘汰：最旧第 0 篇已被覆盖读不到', hit0, null);
+  ok('file 环形保留：第 5 篇与最新第 24 篇仍在缓存', hit5 !== null && hit24 !== null);
+
+  // 人为构造哈希碰撞映射：伪造另一 URL 的 hash 指向已存槽位，内容 obj.u 不一致必须拒绝返回
+  function djbHash(s) {
+    let h = 5381;
+    for (let i = 0; i < s.length; i += 1) { h = ((h * 33) ^ s.charCodeAt(i)) | 0; }
+    return ('00000000' + (h >>> 0).toString(16)).slice(-8);
+  }
+  const fakeTarget = 'https://evil.example.com/should-not-serve.html';
+  const slotOf5 = idxObj.m.filter(function (e) { return e[0] === djbHash('https://example.com/article/5.html'); })[0][1];
+  idxObj.m.push([djbHash(fakeTarget), slotOf5]);
+  env.file.data['internal://app/nc/idx'] = JSON.stringify(idxObj);
+  env.modules = {}; // 模拟冷启动新 VM，重新从磁盘读 idx
+  const FcacheBody2 = env.loadCommon('fcache_body.js');
+  let collisionHit = 'unset';
+  FcacheBody2.loadBody(fakeTarget, function (v) { collisionHit = v; });
+  eq('file 防串文：哈希相同但正文内链接不符时拒绝返回正文', collisionHit, null);
+  ok('file 严格串行（25 篇批量）：零违规且 maxInFlight=1', env.file.stats.violations.length === 0 && env.file.stats.maxInFlight === 1);
+}
+
+// 首页自动缓存 + 冷启动离线列表恢复 + 点击离线看详情（FIT 与 GT 圆屏两套页面分别测）
+const cacheHomeCases = [
+  { label: 'FIT', homeRel: 'pages/index/index.js', detailRel: 'pages/detail/detail.js', detailUri: 'pages/detail/detail' },
+  { label: '圆屏', homeRel: 'pages/index_r/index_r.js', detailRel: 'pages/detail_r/detail_r.js', detailUri: 'pages/detail_r/detail_r' }
+];
+cacheHomeCases.forEach(function (cs) {
+  const env = createEnv();
+  if (cs.label === '圆屏') { env.setShape('circle', 466, 466, 'GT 5 Pro'); }
+  freshState();
+  const home = env.page(cs.homeRel);
+  home.onInit();
+  home.onShow();
+  env.respond(fixture('feed_top.xml'));
+  eq(cs.label + ' 首页联网成功展示 30 条', home.rows.length, 30);
+
+  // 首页自动写入 @system.file（不阻塞渲染，但同步 mock 下已同步落盘）
+  const ftopUris = Object.keys(env.file.data).filter(function (u) { return u.indexOf('internal://app/nc/ftop.') === 0; });
+  ok(cs.label + ' 自动缓存：首页成功即写入 ftop.* 文件且 ≤4 片', ftopUris.length >= 1 && ftopUris.length <= 4, JSON.stringify(ftopUris));
+
+  // 再缓存国际栏目
+  home.switchCategory('world');
+  env.respond(fixture('feed_world.xml'));
+  eq(cs.label + ' 国际栏目联网成功 30 条', home.rows.length, 30);
+  ok(cs.label + ' 自动缓存：切栏目成功后同样自动写盘 fworld.*', Object.keys(env.file.data).some(function (u) { return u.indexOf('internal://app/nc/fworld.') === 0; }));
+
+  // 模拟断电/冷启动 + 无网络：全新页面实例、全新模块实例与全局会话，仅保留 @system.storage 与 @system.file
+  home.onHide();
+  if (cs.label === '圆屏') { env.setShape('circle', 466, 466, 'GT 5 Pro'); }
+  freshState();
+  env.modules = {};
+  const callsBeforeOffline = env.fetchMod.calls.length;
+  const home2 = env.page(cs.homeRel);
+  home2.onInit();
+  home2.onShow();
+  // 内存为空时从 @system.file 立即恢复上次保存的国际栏目 12 条，不等待慢网络
+  eq(cs.label + ' 离线冷启动：不等网络即从本地文件恢复上次栏目', home2._cat.id, 'world');
+  eq(cs.label + ' 离线冷启动：从本地文件恢复 12 条缓存列表', home2.rows.length, 12);
+  ok(cs.label + ' 离线冷启动：不再显示加载态/空白错误页', home2.showLoading === false && home2.hasRows === true);
+  ok('离线恢复同时仍会尝试网络刷新（不占死在线更新机会）', env.fetchMod.calls.length > callsBeforeOffline);
+  env.respondFail(28); // 模拟无网络 fetch 失败
+  eq(cs.label + ' 离线刷新失败后：保留 12 条本地缓存并提示显示缓存', home2.rows.length + ':' + home2.toastText, '12:刷新失败 · 显示缓存');
+  eq(cs.label + ' 离线刷新失败后：不切换到整页错误态', home2.showState, false);
+
+  // 切换到同样已缓存过的要闻栏目：磁盘恢复 12 条，离线点击可进详情且 act 摘要已写
+  home2.switchCategory('top');
+  eq(cs.label + ' 切换其它已缓存栏目：从文件恢复 12 条', home2._cat.id + ':' + home2.rows.length, 'top:12');
+  if (env.fetchMod.pending) {
+    env.respondFail(28);
+  }
+  const titleExpected = home2.rows[0] ? home2._items[0].title : '';
+  home2.onOpen(0);
+  eq(cs.label + ' 离线列表点击文章：成功跳转详情页', env.router.calls[env.router.calls.length - 1], cs.detailUri);
+  ok(cs.label + ' 点击交接：act 小文件已写入链接与摘要且 ≤3500B', typeof env.file.data['internal://app/nc/act'] === 'string' && utf8Bytes(env.file.data['internal://app/nc/act']) < 3500 && env.file.data['internal://app/nc/act'].indexOf('http') >= 0);
+  ok('点击离线摘要非空（供详情未缓存正文时展示）', JSON.parse(env.file.data['internal://app/nc/act']).s.length > 10);
+
+  // 详情 VM：首次未缓存该正文时，网络失败会展示本地缓存摘要 + 错误说明 + 重试
+  freshState();
+  env.modules = {};
+  const callsBeforeDetail = env.fetchMod.calls.length;
+  const dMiss = env.page(cs.detailRel);
+  dMiss.onInit();
+  dMiss.onShow();
+  if (env.fetchMod.pending) {
+    env.respondFail(28);
+  }
+  ok(cs.label + ' 未缓存正文离线：恢复 act 摘要卡片展示', dMiss.summaryText.length > 0 && dMiss.showSummary === true && dMiss.blocks.some(function (b) { return b.kind === 'sum'; }));
+  ok(cs.label + ' 未缓存正文离线：显示错误与重试入口', dMiss.done === false && dMiss.showErrorNote === true && dMiss.showRetry === true && dMiss.errorNote.indexOf('全文加载失败') === 0);
+  ok('详情离线尝试只发 1 次正文 fetch（缓存查不到时无放大）', env.fetchMod.calls.length === callsBeforeDetail + 1, String(env.fetchMod.calls.length - callsBeforeDetail));
+
+  // act 链接不匹配时绝不串摘要
+  env.file.data['internal://app/nc/act'] = JSON.stringify({ l: 'https://example.com/other-link', s: '不属于当前文章的摘要内容' });
+  freshState();
+  env.modules = {};
+  const dOther = env.page(cs.detailRel);
+  dOther.onInit();
+  dOther.onShow();
+  if (env.fetchMod.pending) {
+    env.respondFail(28);
+  }
+  eq(cs.label + ' act 链接不匹配：不展示其它文章的摘要', dOther.summaryText, '');
+  eq(cs.label + ' act 链接不匹配：不显示摘要卡', dOther.showSummary, false);
+
+  // 未缓存栏目切过去离线显示加载失败，切回已缓存栏目仍能恢复
+  home2.switchCategory('sports');
+  if (env.fetchMod.pending) {
+    env.respondFail(28);
+  }
+  eq(cs.label + ' 未缓存栏目离线：显示明确加载失败态而非串数据', home2.rows.length + ':' + home2.showState, '0:true');
+  home2.switchCategory('top');
+  if (env.fetchMod.pending) {
+    env.respondFail(28);
+  }
+  eq(cs.label + ' 切回已缓存栏目：离线依旧恢复 12 条且首条正确', home2.rows.length + ':' + (home2.rows.length === 12), '12:true');
+  eq(cs.label + ' 栏目切回标题仍为原栏目文章', home2._items[0].title, titleExpected);
+
+  ok(cs.label + ' 全流程 @system.file 严格串行零违规', env.file.stats.violations.length === 0 && env.file.stats.maxInFlight === 1, JSON.stringify(env.file.stats.violations));
+});
+
+{
+  // 4. 正文“读过即缓存” -> 重启离线点击同一篇直接读全文（0 次网络请求）+ 缓存正文完整与脚注提示
+  cacheHomeCases.forEach(function (cs) {
+    const env = createEnv();
+    freshState();
+    const home = env.page(cs.homeRel);
+    home.onInit();
+    home.onShow();
+    env.respond(fixture('feed_top.xml'));
+    home.onOpen(0);
+    home.onHide();
+
+    // 首次联网看正文
+    freshState();
+    env.modules = {};
+    const d1 = env.page(cs.detailRel);
+    const fBefore = env.fetchMod.calls.length;
+    d1.onInit();
+    d1.onShow();
+    eq(cs.label + ' 首次详情缓存未命中：正常发起 1 次网络请求', env.fetchMod.calls.length, fBefore + 1);
+    env.respond(fixture('article_cn_long.html'));
+    eq(cs.label + ' 首次联网正文渲染完成', d1.done, true);
+    eq(cs.label + ' 在线正文脚注保持“全文完”（不干扰在线体验）', d1.footText.indexOf('全文完') >= 0, true);
+    const bodyFiles = Object.keys(env.file.data).filter(function (k) { return /^internal:\/\/app\/nc\/b\d+\.\d+$/.test(k); });
+    ok(cs.label + ' 在线阅读成功后自动 saveBody 落盘分片', bodyFiles.length >= 1 && bodyFiles.length <= 5, JSON.stringify(bodyFiles));
+    const idxSaved = JSON.parse(env.file.data['internal://app/nc/idx']);
+    eq('正文保存后 idx 记录 1 条映射', idxSaved.m.length, 1);
+    const bodyLink = d1._article.link;
+
+    // 重启且完全无网络：只读本地正文缓存，不发起 fetch
+    d1.onHide();
+    freshState();
+    env.modules = {};
+    const fBeforeOffline = env.fetchMod.calls.length;
+    const d2 = env.page(cs.detailRel);
+    d2.onInit();
+    d2.onShow();
+    eq(cs.label + ' 离线重开正文已缓存文章：missing=false 且文章匹配', d2.missing + ':' + (d2._article && d2._article.link === bodyLink), 'false:true');
+    eq(cs.label + ' 离线重开正文已缓存文章：直接从文件渲染全文 done=true', d2.done, true);
+    eq(cs.label + ' 离线重开已缓存正文：0 次 fetch 网络请求', env.fetchMod.calls.length, fBeforeOffline);
+    ok(cs.label + ' 离线缓存正文：脚注明确标注“本地缓存”', d2.footText.indexOf('本地缓存') >= 0, d2.footText);
+    ok(cs.label + ' 离线缓存正文：段落块数量与在线一致且无错误块', d2.blocks.filter(function (b) { return b.kind === 'para'; }).length === d1.blocks.filter(function (b) { return b.kind === 'para'; }).length && !d2.blocks.some(function (b) { return b.kind === 'error'; }));
+    ok(cs.label + ' 离线缓存正文：手动重试仍可重新联网拉新', (function () {
+      d2.onRetry();
+      const went = env.fetchMod.pending !== null && env.fetchMod.calls.length === fBeforeOffline + 1;
+      if (env.fetchMod.pending) { env.respondFail(28); }
+      return went && d2.showRetry === true;
+    })());
+    ok(cs.label + ' 正文读写全程严格串行零违规', env.file.stats.violations.length === 0 && env.file.stats.maxInFlight === 1);
+  });
+}
+
+{
+  // 5. 多 VM 竞态交错：首页 saveFeed 进行中切栏目/点文章，详情读正文时严格串行不交错、act 跳转超时兜底不双跳
+  const env = createEnv();
+  freshState();
+  const FcacheFeed = env.loadCommon('fcache_feed.js');
+  const FcacheBody = env.loadCommon('fcache_body.js');
+  env.file.stats.auto = false;
+  // 连续投递 30 个混合读写任务模拟高频操作
+  for (let i = 0; i < 6; i += 1) {
+    const cid = ['top', 'china', 'world'][i % 3];
+    FcacheFeed.saveFeed({ id: cid, source: '中国新闻网' }, [{ title: 'T' + i, link: 'https://example.com/' + cid + '/' + i, summary: 'S'.repeat(80) }], null);
+    FcacheBody.saveBody('https://example.com/b/' + i, 'B' + i, ['段落A' + i, '段落B' + i], null);
+  }
+  FcacheFeed.saveActiveMeta({ link: 'https://example.com/final', summary: '最终摘要' }, null);
+  FcacheBody.loadActiveMeta('https://example.com/final', function (s) { env.__gotAct = s; });
+  env.file.drain(600000);
+  eq('多任务压力：30 个混合读写任务全部排空', env.file.drain(1000), 0);
+  eq('多任务压力：同一串行队列内 act 最后写入并能读到', env.__gotAct, '最终摘要');
+  ok('多任务压力：30 任务混合 @system.file 零并发零重入零超限', env.file.stats.violations.length === 0 && env.file.stats.maxInFlight === 1, JSON.stringify(env.file.stats.violations.slice(0, 3)));
+  ok('多任务压力：正文槽位仍全部 <20、固定栏目文件数不超上限', Object.keys(env.file.data).every(function (k) {
+    const m = /^internal:\/\/app\/nc\/b(\d+)\./.exec(k);
+    return m ? Number(m[1]) < 20 : true;
+  }));
+
+  // onOpen 在文件服务挂起（writeText 永不回调）时，1000ms 兜底定时器保证跳转且只跳一次
+  const envNav = createEnv();
+  freshState();
+  const home = envNav.page('pages/index/index.js');
+  home.onInit();
+  home.onShow();
+  envNav.respond(fixture('feed_top.xml'));
+  envNav.file.stats.auto = false; // 后续文件写全部卡在原生回调前
+  envNav.file.stats.pending = []; // 清空之前队列并标记已处理，专注 act 卡死场景
+  envNav.file.stats.inFlight = 0;
+  home.onOpen(0);
+  eq('act 写挂起：storage 完成后尚未立即跳转（等待 act 落盘保护摘要）', envNav.router.calls.length, 0);
+  envNav.advance(1001);
+  eq('act 写挂起：1000ms 兜底定时器准时触发跳转', envNav.router.calls[envNav.router.calls.length - 1], 'pages/detail/detail');
+  eq('act 写挂起：兜底只跳转一次', envNav.router.calls.length, 1);
+}
+
+// 6. 容量与条目数静态预算：about 页不引入文件缓存模块；真实极限缓存总占用受控
+{
+  ok('about 页保持轻量：不 import fsq 或 fcache 模块', ['about/about.js', 'about_r/about_r.js'].every(function (f) {
+    const s = read(path.join(JSDIR, 'pages', f));
+    return s.indexOf('fcache_') < 0 && s.indexOf('fsq.js') < 0 && s.indexOf('@system.file') < 0;
+  }));
+  ok('旧单文件草稿已移除：common/filecache.js 不存在', !fs.existsSync(path.join(COMMONDIR, 'filecache.js')));
+
+  // 9 栏目全部缓存 12 条 + 20 篇长正文缓存后的文件数与总字节数硬上限
+  const env = createEnv();
+  const FcacheFeed = env.loadCommon('fcache_feed.js');
+  const FcacheBody = env.loadCommon('fcache_body.js');
+  const longItems = [];
+  for (let i = 0; i < 30; i += 1) {
+    longItems.push({ title: '某新闻标题长度测试样本' + i + '内容提要', link: 'https://www.chinanews.com.cn/news/2026/12-30/item-' + i + '-full.shtml', summary: '这是新闻摘要的正文长度测试样本，用于模拟真实 RSS 摘要平均长度与编码字节开销。'.repeat(2), timeText: '12-30 18:00', source: '中国新闻网' });
+  }
+  ['top', 'china', 'world', 'finance', 'sports', 'culture', 'health', 'edu', 'zhihu'].forEach(function (cid) {
+    FcacheFeed.saveFeed({ id: cid, source: '中国新闻网' }, longItems);
+  });
+  const paras = [];
+  for (let p = 0; p < 28; p += 1) {
+    paras.push('第' + p + '段中文新闻正文，模拟常见一千五百字新闻稿件段落的实际文本长度分布情况。'.repeat(2));
+  }
+  for (let b = 0; b < 25; b += 1) {
+    FcacheBody.saveBody('https://www.chinanews.com.cn/news/2026/12-30/article-' + b + '.shtml', '新闻标题' + b, paras);
+  }
+  FcacheFeed.saveActiveMeta({ link: longItems[0].link, summary: longItems[0].summary }, null);
+  const allUris = Object.keys(env.file.data);
+  const nonEmptyFiles = allUris.filter(function (u) { return env.file.data[u].length > 0; });
+  const totalBytes = nonEmptyFiles.reduce(function (acc, u) { return acc + utf8Bytes(env.file.data[u]); }, 0);
+  ok('全量极限：9 栏目 + 25 次正文写入后非空文件数 ≤ 130（有硬上限）', nonEmptyFiles.length <= 130, String(nonEmptyFiles.length));
+  ok('全量极限：列表缓存每栏目 ≤12 条且单文件 ≤3500B、正文单文件 ≤3500B', allUris.every(function (u) { return utf8Bytes(env.file.data[u]) <= 3500; }));
+  ok('全量极限：总缓存数据量受控（远低于 512KB 堆/存储风险线）', totalBytes < 320 * 1024, String(totalBytes));
+  ok('全量极限：URI 长度全部 ≤128 且严格串行零违规', allUris.every(function (u) { return u.length <= 128 && validFileUri(u); }) && env.file.stats.violations.length === 0 && env.file.stats.maxInFlight === 1);
+}
+
 // ================================================================== 汇总
 console.log('');
 if (failures.length) {

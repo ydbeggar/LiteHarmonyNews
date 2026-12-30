@@ -1,5 +1,6 @@
 import Net from '../../common/net.js';
 import Feed from '../../common/feed.js';
+import FcacheFeed from '../../common/fcache_feed.js';
 import Sources from '../../common/sources.js';
 import Session from '../../common/session.js';
 import Store from '../../common/store.js';
@@ -59,6 +60,7 @@ export default {
     this.applyHomeState();
     if (this._state.homeReady) {
       this._booted = true;
+      this.hydrateFeed(this._cat);
       return;
     }
     Store.loadHome(function (saved) {
@@ -72,6 +74,7 @@ export default {
       }
       that._booted = true;
       that.applyHomeState();
+      that.hydrateFeed(Sources.find(that._state.catId || 'top'));
       if (that._active) {
         that.maybeLoad(false);
       }
@@ -181,6 +184,24 @@ export default {
     }
   },
 
+  hydrateFeed(cat) {
+    var that = this;
+    if (!cat || this._state.cache[cat.id]) {
+      return;
+    }
+    FcacheFeed.loadFeed(cat, function (saved) {
+      if (!saved || !saved.items || !saved.items.length || that._state.cache[cat.id]) {
+        return;
+      }
+      var entry = { items: decorate(saved.items, cat), at: 0, loaded: true };
+      that._state.cache[cat.id] = entry;
+      // 不依赖 _active：无论磁盘读取在 onInit 内完成还是 onShow 之后完成，都立即把已恢复的缓存渲染出来
+      if (that._cat && that._cat.id === cat.id && that._state.cache[cat.id] === entry) {
+        that.applyHomeState();
+      }
+    });
+  },
+
   maybeLoad(force) {
     if (!this._active) {
       return;
@@ -231,6 +252,7 @@ export default {
         var entry = { items: decorate(items, cat), at: Date.now(), loaded: true };
         that._state.cache[cat.id] = entry;
         Store.saveHome(cat.id, entry.items);
+        FcacheFeed.saveFeed(cat, entry.items);
         if (!that._cat || that._cat.id !== cat.id) {
           return;
         }
@@ -354,6 +376,7 @@ export default {
     var entry = this._state.cache[cat.id];
     Store.saveHome(cat.id, entry && entry.items ? entry.items : []);
     this.applyHomeState();
+    this.hydrateFeed(cat);
     if (this._active) {
       this.startFetch(cat, false);
     }
@@ -414,7 +437,19 @@ export default {
     var st = this._state;
     st.active = record;
     var navigated = false;
+    var navTimer = 0;
     var that = this;
+    function goNav() {
+      if (navigated) {
+        return;
+      }
+      navigated = true;
+      if (navTimer) {
+        clearTimeout(navTimer);
+        navTimer = 0;
+      }
+      Nav.go(Nav.DETAIL);
+    }
     function go(okSaved) {
       if (navigated) {
         return;
@@ -424,8 +459,9 @@ export default {
         that.showTip('打开失败，请重试', 1800);
         return;
       }
-      navigated = true;
-      Nav.go(Nav.DETAIL);
+      // 先把当前文章摘要写入 act 小文件（跨 VM 离线可读），失败/超时最多等待 1s 即照常跳转
+      navTimer = setTimeout(goNav, 1000);
+      FcacheFeed.saveActiveMeta(record, goNav);
     }
     // 必须等短记录与标题都写入存储成功后再跳转，避免详情页读不到交接数据。
     Store.saveActive(record, go);
